@@ -1,0 +1,81 @@
+#!/bin/sh
+# YouTD2 pre-commit hook — GDScript style gate (gdstyle).
+#
+# What it does, for every commit that touches .gd files:
+#   1. Runs `gdstyle fmt` on the staged .gd files and re-stages them, so
+#      formatting violations are fixed instead of argued about.
+#   2. Runs `gdstyle check` on the same files against gdstyle.toml.
+#      Error-severity findings block the commit. Warnings are printed
+#      but do not block — they are the advisory ratchet (complexity
+#      budgets and conventions with known legacy debt). Do not add new
+#      warnings in code you touch.
+#
+# One-time setup (per clone):
+#   git config core.hooksPath .githooks
+# or run: sh tools/setup_hooks.sh
+#
+# Requirements: the gdstyle binary on PATH (v0.6.0 or newer).
+#   https://github.com/atelico/gdstyle/releases
+# Set GDSTYLE=/path/to/gdstyle if it is not on PATH.
+#
+# The hook lints only the files in this commit, so legacy debt in
+# untouched files never blocks unrelated work. Vendored code under
+# addons/ and engine output under .godot/ are excluded, matching the
+# exclude list in gdstyle.toml.
+#
+# Emergency bypass: `git commit --no-verify` skips this hook. It is an
+# owner-only escape hatch, not a workflow — anything committed that way
+# still has to pass the same check before it is merged.
+
+set -u
+
+GDSTYLE_BIN="${GDSTYLE:-gdstyle}"
+
+if ! command -v "$GDSTYLE_BIN" >/dev/null 2>&1; then
+	echo "pre-commit: gdstyle not found (looked for: $GDSTYLE_BIN)." >&2
+	echo "Install it from https://github.com/atelico/gdstyle/releases" >&2
+	echo "or point the GDSTYLE environment variable at the binary." >&2
+	echo "Commit blocked: the style gate cannot run without the linter." >&2
+	exit 1
+fi
+
+# Staged .gd files (added/copied/modified/renamed), NUL-separated.
+STAGED_LIST="$(mktemp)"
+trap 'rm -f "$STAGED_LIST"' EXIT
+git diff --cached --name-only --diff-filter=ACMR -z -- '*.gd' > "$STAGED_LIST"
+
+if [ ! -s "$STAGED_LIST" ]; then
+	exit 0
+fi
+
+# Build the file list, skipping excluded trees (mirrors gdstyle.toml).
+FILES_FILE="$(mktemp)"
+trap 'rm -f "$STAGED_LIST" "$FILES_FILE"' EXIT
+tr '\0' '\n' < "$STAGED_LIST" | while IFS= read -r f; do
+	case "$f" in
+		addons/*|.godot/*) continue ;;
+	esac
+	[ -f "$f" ] && printf '%s\n' "$f"
+done > "$FILES_FILE"
+
+if [ ! -s "$FILES_FILE" ]; then
+	exit 0
+fi
+
+# Step 1: format the staged files in place, then re-stage them so the
+# commit contains the formatted text.
+xargs -a "$FILES_FILE" "$GDSTYLE_BIN" fmt >/dev/null 2>&1
+xargs -a "$FILES_FILE" git add --
+
+# Step 2: lint the same files. gdstyle exits 1 when any error-severity
+# diagnostic is present; warnings are printed and pass.
+if ! xargs -a "$FILES_FILE" "$GDSTYLE_BIN" check; then
+	echo "" >&2
+	echo "pre-commit: gdstyle found error-severity violations (see above)." >&2
+	echo "Formatting was already auto-fixed and re-staged. Fix the remaining" >&2
+	echo "findings, or suppress a single line with a '# gdstyle:ignore' comment" >&2
+	echo "when the rule genuinely does not apply. Commit blocked." >&2
+	exit 1
+fi
+
+exit 0
