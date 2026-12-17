@@ -1,0 +1,37 @@
+name: ai-authorship-check
+
+# Rejects pull requests whose added lines score over 90/100 for
+# deviation from this repository's measured house style toward generic
+# AI-generated text. The scoring model and its calibration are
+# documented in .github/scripts/ai_authorship_check.py and
+# docs/gdscript_style.md. A maintainer can override a false positive
+# by applying the ai-check-override label.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ai-authorship-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  ai-authorship:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Score added lines against the house style
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: >-
+          python3 .github/scripts/ai_authorship_check.py
+          --base ${{ github.event.pull_request.base.sha }}
+          --head ${{ github.event.pull_request.head.sha }}
