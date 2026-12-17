@@ -265,6 +265,15 @@ func _update_state_running():
 		if timeslots_to_send.is_empty():
 			continue
 
+		if SimBus.timeslots_delivered.has_connections():
+			var batch_ticks: Array[int] = []
+
+			for batch_tick in timeslots_to_send.keys():
+				batch_ticks.append(int(batch_tick))
+
+			batch_ticks.sort()
+			SimBus.timeslots_delivered.emit(_current_tick, player_id, batch_ticks)
+
 		_game_client.receive_timeslots.rpc_id(peer_id, timeslots_to_send)
 
 
