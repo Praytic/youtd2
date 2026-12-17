@@ -136,6 +136,16 @@ func receive_timeslots(timeslot_list: Dictionary):
 
 	_last_received_timeslot_list = timeslot_list.keys()
 
+	if SimBus.timeslots_received.has_connections():
+		var batch_ticks: Array[int] = []
+
+		for batch_tick in sorted_timeslot_keys:
+			batch_ticks.append(int(batch_tick))
+
+		var local_player: Player = PlayerManager.get_local_player()
+		var local_player_id: int = local_player.get_id() if local_player != null else -1
+		SimBus.timeslots_received.emit(_current_tick, local_player_id, batch_ticks)
+
 
 @rpc("authority", "call_local", "reliable")
 func receive_pong():

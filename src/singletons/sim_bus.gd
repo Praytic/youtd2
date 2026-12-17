@@ -30,6 +30,23 @@ signal action_dropped(tick: int, player_id: int, action_type: int, slot_length: 
 # slot order, so one index names one action. The host
 # builds both arrays only when a subscriber listens.
 signal timeslot_sealed(tick: int, action_count: int, player_ids: Array[int], action_types: Array[int])
+# Host handed one player every queued timeslot that
+# player has not ack'ed yet, as one batch. tick is the
+# host tick at sending and batch_ticks are the queued
+# slot ticks in rising order. The host builds the
+# array only when a subscriber listens, and emits
+# before the RPC call so a local receipt follows the
+# delivery in one trace.
+signal timeslots_delivered(tick: int, player_id: int, batch_ticks: Array[int])
+# Client received one batch from the host and buffered
+# the slots not older than its current tick. tick is
+# the client tick at receipt and player_id is the
+# local player, or -1 before one exists. batch_ticks
+# are every slot tick in the batch in rising order,
+# old ticks included, because the batch replaces the
+# ack list as a whole. The client builds the array
+# only when a subscriber listens.
+signal timeslots_received(tick: int, player_id: int, batch_ticks: Array[int])
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
