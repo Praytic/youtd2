@@ -1,0 +1,10 @@
+# Alternative to .githooks/pre-commit for developers who use the
+# pre-commit framework (https://pre-commit.com). Both routes run the
+# same gdstyle checks against gdstyle.toml; use one or the other, not
+# both. Install with: pre-commit install
+repos:
+  - repo: https://github.com/atelico/gdstyle
+    rev: v0.6.0
+    hooks:
+      - id: gdstyle-fmt   # format staged .gd files in place
+      - id: gdstyle       # lint; error-severity findings block the commit

@@ -1,0 +1,32 @@
+name: vale
+
+# Prose style check. The YouTD2 Vale style in styles/YouTD2/ is
+# calibrated to this codebase's measured documentation shape; the
+# whole repository passes with zero errors, so a failure means new
+# prose that does not fit the house shape. Warnings are reported but
+# do not fail the check. See docs/gdscript_style.md.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vale-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  vale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Vale 3.9.6
+        run: |
+          curl -sL -o /tmp/vale.tar.gz https://github.com/errata-ai/vale/releases/download/v3.9.6/vale_3.9.6_Linux_64-bit.tar.gz
+          tar -xzf /tmp/vale.tar.gz -C /tmp vale
+          sudo install -m 755 /tmp/vale /usr/local/bin/vale
+          vale --version
+      - name: Lint documentation
+        run: vale README.md docs src tools

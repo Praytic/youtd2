@@ -1,0 +1,24 @@
+# Generic explanatory templates are rare in this codebase ("This
+# function" 8 times, "This class" 6, "helper" 12, "Make sure" 5 in
+# about 7,100 comment lines). House comments state the fact, the
+# reason (because) or the original-game reference directly. Warning
+# only, because the existing occurrences are legitimate.
+extends: existence
+message: "Generic template '%s' is rare in this codebase; state the fact or the reason directly."
+level: warning
+ignorecase: true
+tokens:
+  - 'this (function|method|class|script|module) (is|was|will be)'
+  - 'helper function'
+  - 'utility function'
+  - 'this ensures'
+  - 'this allows'
+  - 'this enables'
+  - 'here,? we\b'
+  - "let's\\b"
+  - 'we need to'
+  - 'make sure to'
+  - 'note that this'
+  - 'the above (code|function)'
+  - 'as (mentioned|noted) (above|earlier)'
+  - 'in this (section|guide|document),? we'

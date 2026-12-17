@@ -1,0 +1,17 @@
+# Em and en dashes, curly quotes, the ellipsis character and emoji
+# appear exactly zero times in src/, tools/ and the README. The house
+# typography is plain ASCII punctuation.
+extends: existence
+message: "Foreign typography '%s' never appears in this codebase; use plain ASCII punctuation."
+level: error
+scope: raw
+nonword: true
+tokens:
+  - "—"
+  - "–"
+  - "“"
+  - "”"
+  - "‘"
+  - "’"
+  - "…"
+  - '[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]'

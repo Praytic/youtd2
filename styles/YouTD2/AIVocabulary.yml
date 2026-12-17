@@ -1,0 +1,54 @@
+# Every word and phrase below appears exactly zero times in the
+# existing documentation. The house vocabulary is plain technical
+# English: tower, damage, buff, because, original, JASS. If a word
+# here is genuinely the right word, say so in review and it can be
+# removed from the list; do not work around the rule silently.
+extends: existence
+message: "'%s' never appears in this codebase's documentation; use plain technical English."
+level: error
+ignorecase: true
+tokens:
+  - delve
+  - leverage
+  - seamless
+  - seamlessly
+  - robust
+  - comprehensive
+  - crucial
+  - furthermore
+  - moreover
+  - additionally
+  - utilize
+  - utilise
+  - facilitate
+  - streamline
+  - enhance
+  - elegant
+  - intuitive
+  - cutting-edge
+  - state-of-the-art
+  - in order to
+  - responsible for
+  - wide range of
+  - when it comes to
+  - plays a crucial role
+  - plays a vital role
+  - in conclusion
+  - worth noting
+  - important to note
+  - deep dive
+  - game-changer
+  - game changer
+  - harness
+  - landscape
+  - realm
+  - testament
+  - underscores
+  - showcases
+  - pivotal
+  - vibrant
+  - boasts
+  - fosters
+  - garner
+  - intricate
+  - meticulous

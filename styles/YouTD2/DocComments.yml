@@ -1,0 +1,12 @@
+# Godot ## doc comments appear zero times in the first-party code.
+# Documentation is plain # comments above the function or member,
+# with ### banner sections for file structure. See
+# docs/gdscript_style.md.
+extends: existence
+message: "Doc comment '%s' is not used in this codebase; use a plain # comment above the code."
+level: error
+scope: raw
+nonword: true
+tokens:
+  - '(?m)^\s*##[^#]'
+  - '(?m)^\s*##$'

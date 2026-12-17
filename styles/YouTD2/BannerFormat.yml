@@ -1,0 +1,14 @@
+# Section banners are exactly 25 hashes wide, all 840 of them:
+#
+# #########################
+# ###       Public      ###
+# #########################
+#
+# A hash-only line of any other length is a malformed banner.
+extends: existence
+message: "Malformed banner '%s': banner rules are exactly 25 hashes."
+level: error
+scope: raw
+nonword: true
+tokens:
+  - '(?m)^\s*(#{4,24}|#{26,})\s*$'

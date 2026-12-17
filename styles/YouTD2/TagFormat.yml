@@ -1,0 +1,10 @@
+# NOTE and TODO tags always carry a colon in this codebase
+# (1,286 NOTE: and 6 TODO:, zero without). FIXME and HACK do not
+# appear at all; if one is ever needed it follows the same format.
+extends: existence
+message: "Tag '%s' needs a colon: write NOTE: or TODO:."
+level: error
+scope: raw
+nonword: true
+tokens:
+  - '(?m)^\s*#.*\b(NOTE|TODO|FIXME)[^:\w]'

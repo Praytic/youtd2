@@ -1,0 +1,189 @@
+# gdstyle.toml — YouTD2 GDScript lint configuration
+#
+# This file is the project's recorded coding standard for GDScript. It was
+# built on 2026-11-04 from a measured analysis of this repository (735 .gd
+# files, ~79,900 lines, Godot 4.3) and the thresholds below are calibrated
+# to the codebase as it actually is: each limit sits at or just above the
+# 95th percentile of first-party code, so the config encodes the house
+# style instead of fighting it. The vendored Nakama SDK under addons/ is
+# excluded — it is third-party generated code and follows upstream style.
+#
+# Severity policy (enforced by .githooks/pre-commit):
+#   "error" — blocks a commit. These are conventions the codebase already
+#             follows, or bug-class rules. New code (human or AI) must
+#             comply; there is no grandfathering for new violations.
+#   "warn"  — printed by the hook, does not block. Advisory ratchet:
+#             complexity budgets and conventions with known legacy debt.
+#             Do not add new warnings in code you touch.
+#   "off"   — the rule conflicts with a deliberate, uniform house pattern.
+#             The pattern is recorded in a comment next to the rule.
+#
+# Recorded architecture principles (the ones a linter cannot check are
+# written here and in docs/gdscript_style.md; AI contributors must follow
+# both):
+#
+# * Class building — one class per file; the file name is the snake_case
+#   id of its content (one tower family = one file in
+#   src/towers/tower_behaviors/, one item = one file in
+#   src/items/item_behaviors/). Behaviors extend a base class
+#   (TowerBehavior, ItemBehavior) and override its lifecycle hooks
+#   (Template Method): get_tier_stats(), load_triggers(), tower_init(),
+#   on_create(). Setup is injected through init(owner, ...) — never use
+#   _init() for behavior setup, it runs before the owner exists.
+# * Events — three channels only. Gameplay events go through the
+#   BuffType trigger registry and receive an Event object
+#   (handlers are named on_<event>). Cross-cutting game/UI events go
+#   through the EventBus autoload's signals. Local events use the node's
+#   own signals. Connect with Callables in _ready() and emit with
+#   signal.emit() — string-based connect() appears nowhere in this
+#   codebase and must not be introduced.
+# * Scenes vs scripts — scenes are thin wiring shells (measured median:
+#   1 node, p95: 7 nodes). All logic lives in scripts. A script gets a
+#   scene when it needs node composition or editor-wired @export
+#   references; behavior and data classes are pure scripts, instantiated
+#   from data by the engine core, never scene-attached by hand.
+# * Dependency injection — dependencies arrive as init() arguments or
+#   factory parameters (BuffType.new(..., self), Autocast.make(id, self));
+#   shared services are the autoload singletons (Globals, Preloads,
+#   Utils, Effect, EventBus). Node references are wired with @export or
+#   cached in @onready variables — never looked up per frame.
+# * DRY / SOLID — shared behavior lives in base classes and composed
+#   objects (BuffType, Modifier, ProjectileType), not in copy-pasted
+#   subclasses or deep inheritance. Data (per-tier stat dictionaries,
+#   CSV-backed *Properties classes) is separated from behavior. Pure
+#   functions go to the static utility layer (UtilsStatic / Utils).
+# * Typing — type every variable and parameter (measured conformance:
+#   91% of variables, 96% of parameters). Return types are required on
+#   new public APIs of base classes; legacy code is only 36% typed on
+#   returns, so this is a review rule, not a lint rule (see below).
+
+# --- Thresholds (calibrated to the measured codebase) ---
+
+# Long lines are mostly data (per-tier stat dictionaries, translation
+# strings). At the gdstyle default of 100 the repo has 1,699 violations;
+# at 120 it has 786 (about 1% of lines). 120 is the house limit.
+max_line_length = 120
+
+# 707 files indent with tabs, 10 legacy files with spaces, none mixed.
+use_tabs = true
+
+# Function bodies: p50 = 7 lines, p95 = 34, p99 = 63. 60 keeps the
+# budget meaningful without flagging the top percentile of real code.
+max_function_length = 60
+
+# Largest first-party file is src/unit/unit.gd at 1,917 lines
+# (then tower.gd 1,273 and utils.gd 1,114). 2,000 is the house ceiling.
+max_file_length = 2000
+
+# Parameters: p95 = 3, only 24 of 4,681 functions exceed 5.
+max_parameters = 5
+
+# Returns: p95 = 2, maximum 8.
+max_returns = 6
+
+# Nesting: p95 = 3, maximum 7.
+max_nesting_depth = 4
+
+# Local variables: data-heavy behavior functions declare many locals;
+# the default of 10 flags 128 functions, 15 flags 34.
+max_local_variables = 15
+
+# Branches per function: keep the gdstyle default of 8.
+max_branches = 8
+
+# Class-level variables: p95 = 10, so the default of 15 has headroom.
+max_class_variables = 15
+
+# Public methods per class: p95 = 13, default of 20 has headroom.
+max_public_methods = 20
+
+# Inner classes: rare by design (enums use the wrapper-class pattern
+# instead, see docs/gdscript_style.md), default of 5 stands.
+max_inner_classes = 5
+
+# Group digits in large number literals starting at 10_000 (default).
+large_number_threshold = 10000
+
+# Members are grouped by the Public/Private banner sections (see the
+# class-member-order rule below), not by public/private blank lines.
+blank_line_between_public_and_private = false
+
+# Wrap over-long comment lines one line at a time (default).
+comment_wrap = "line"
+
+# Third-party code is never linted: .godot is engine output and addons/
+# is the vendored Nakama SDK (generated PascalCase API files, up to
+# 6,120 lines — upstream style, not house style).
+exclude = [".godot", "addons"]
+
+[rules]
+# --- Syntax: Godot cannot load these files at all ---
+"syntax/lex-error" = "error"
+"syntax/reserved-identifier" = "error"
+
+# --- Naming: the identity conventions, already near-universal ---
+"naming/class-name-pascal-case" = "error"        # 1 legacy violation in 262 class_names
+"naming/function-name-snake-case" = "error"      # 13 legacy violations (JASS-era names, editor-generated _on_Node_* handlers)
+"naming/variable-name-snake-case" = "error"      # 10 legacy violations
+"naming/signal-name-snake-case" = "error"        # 0 violations in 173 signals
+"naming/enum-member-screaming-case" = "error"    # 2 legacy violations
+"naming/node-name-pascal-case" = "error"         # 0 violations; $Node references match scene node names
+"naming/constant-name-screaming-case" = "warn"   # Scalar constants comply; dictionary/table constants (string_to_bit_map, creep animation tables) and scene preload constants are snake_case by long habit — 75 legacy cases, so advisory only
+"naming/file-name-snake-case" = "warn"           # Behavior files mirror in-game names; 5 grandfathered hyphenated names (grab-o-bot.gd, never-ending_keg.gd, ...) must not be renamed casually because data refers to them
+"naming/signal-past-tense" = "warn"              # Most EventBus signals are past-tense events; a few state names remain — advisory
+"naming/enum-name-pascal-case" = "off"           # HOUSE PATTERN: enums live in a wrapper class (class_name Element) and the enum itself is always named `enm`, accessed as Element.enm.ICE. All 16 enum files do this; the rule would demand renaming the pattern itself.
+"naming/private-underscore-prefix" = "off"       # HOUSE PATTERN: @export on a _-prefixed variable is the standard way to wire a scene-owned node in the editor while keeping it private to the script (463 uses, e.g. @export var _sprite). The underscore is the privacy marker; the export is editor plumbing, not public API.
+
+# --- Formatting: the hook auto-formats staged files, so these hold ---
+"format/trailing-whitespace" = "error"
+"format/trailing-newline" = "error"
+"format/no-tabs-as-spaces" = "error"
+"format/boolean-operators" = "error"             # House text style is and/or/not; legacy ! and && (1,148 spots, JASS heritage) are converted by the formatter when a file is touched
+"format/double-quotes" = "error"                 # 19,314 double-quote chars vs 818 single in the codebase
+"format/comment-spacing" = "error"
+"format/no-unnecessary-parens" = "error"
+"format/number-literals" = "error"
+"format/one-statement-per-line" = "error"
+"format/blank-lines" = "error"                   # Members are separated by two blank lines throughout the codebase
+"format/trailing-comma" = "error"
+"format/operator-spacing" = "error"
+"format/colon-spacing" = "error"
+"format/comma-spacing" = "error"
+"format/brace-spacing" = "error"                 # Single-line dictionaries are written { key = value } with inner spaces
+"format/call-paren-spacing" = "error"
+"format/float-literal-zeros" = "error"
+"format/large-number-underscores" = "error"
+"format/enum-one-per-line" = "error"              # Matches the enum-as-class pattern: one member per line inside enum enm
+"format/max-line-length" = "warn"                # The formatter cannot wrap unbreakable lines (long strings, flat data dictionaries), so length stays advisory at the calibrated 120
+
+# --- Ordering ---
+"order/class-member-order" = "off"               # HOUSE PATTERN: files are organised by banner sections (### Public ### / ### Private ###) with variables and methods grouped per section, and inner classes sit where they are used. Canonical Godot member order would dismantle that layout in 740 places; the banner sections are the ordering standard here.
+
+# --- Quality: bug class (error) ---
+"quality/unnecessary-pass" = "error"
+"quality/self-comparison" = "error"
+"quality/no-self-assign" = "error"               # 2 legacy cases to fix when those files are next touched
+"quality/duplicate-dict-key" = "error"           # Duplicate keys silently overwrite in stat dictionaries — a real balance-bug class
+"quality/duplicated-load" = "error"              # DRY at the resource layer: one canonical preload per path per file; 0 current violations
+"quality/unreachable-code" = "error"
+"quality/process-get-node" = "error"             # Performance rule for the 30 Hz tick: cache node references in @onready variables; exactly 1 legacy violation
+
+# --- Quality: complexity budgets (warn, calibrated above) ---
+"quality/max-function-length" = "warn"
+"quality/max-file-length" = "warn"
+"quality/max-parameters" = "warn"
+"quality/max-class-variables" = "warn"
+"quality/max-public-methods" = "warn"
+"quality/max-inner-classes" = "warn"
+"quality/max-nesting-depth" = "warn"
+"quality/max-returns" = "warn"
+"quality/max-branches" = "warn"
+"quality/max-local-variables" = "warn"
+"quality/no-else-return" = "warn"                # 80 idiomatic cases in core files; advisory simplification pressure only
+"quality/await-in-loop" = "warn"                 # Awaits are common in this codebase (482); inside loops they serialise work — a review flag, not a ban
+"quality/allocation-in-loop" = "warn"            # Allocations inside hot loops pressure the frame budget — a review flag for tick-path code
+
+# --- Quality: deliberately off, with the house reason ---
+"quality/type-hint" = "off"                      # Cannot express the house rule: variables and parameters are typed (91% / 96% measured) but return types are only 36% typed, and one rule covers all three. The typing convention is recorded at the top of this file and in docs/gdscript_style.md for reviewers and AI contributors.
+"quality/empty-function" = "off"                 # HOUSE PATTERN: base-class lifecycle hooks (load_triggers(), tower_init(), on_create()) are intentionally empty pass bodies — subclasses override the ones they need. Flagging them would flag the Template Method pattern itself.
+"quality/no-debug-print" = "off"                 # print() is the logging idiom of src/tests/ and the dev tools, behind project dev flags. If a real logger is adopted, revisit this as "warn".
