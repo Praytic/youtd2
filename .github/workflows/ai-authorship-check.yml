@@ -1,15 +1,16 @@
 name: ai-authorship-check
 
-# Rejects pull requests whose added lines score over 90/100 for
-# deviation from this repository's measured house style toward generic
-# AI-generated text. The scoring model and its calibration are
-# documented in .github/scripts/ai_authorship_check.py and
-# docs/gdscript_style.md. A maintainer can override a false positive
-# by applying the ai-check-override label.
+# Rejects pull requests whose title and description score over
+# 90/100 for generic AI-generated text. Committed files are never
+# scored; code and documentation in the diff are judged by the
+# gdstyle gate and the Vale prose rules. The scoring model and its
+# calibration are documented in .github/scripts/ai_description_check.py
+# and docs/gdscript_style.md. A maintainer can override a false
+# positive by applying the ai-check-override label.
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, labeled, unlabeled]
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
 
 permissions:
   contents: read
@@ -24,14 +25,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Score added lines against the house style
+      - name: Score the PR title and description against the house style
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-        run: >-
-          python3 .github/scripts/ai_authorship_check.py
-          --base ${{ github.event.pull_request.base.sha }}
-          --head ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/ai_description_check.py
