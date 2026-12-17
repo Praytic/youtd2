@@ -1,0 +1,36 @@
+extends Node
+
+# Trace recorder subscriber for SimBus. Writes one line
+# per simulation event to user://sim_trace.log, for
+# checking the game against the formal specification of
+# the lockstep core. Each line names the event and the
+# constant-space values the event carries.
+#
+# NOTE: this node exists only when trace logging is on.
+# SimBus creates it in that case and never otherwise, so
+# it is not an autoload and a normal game never loads
+# the file it writes to.
+
+var _file: FileAccess
+
+
+func _ready() -> void:
+	_file = FileAccess.open("user://sim_trace.log", FileAccess.WRITE)
+	SimBus.action_appended.connect(_on_action_appended)
+	SimBus.action_dropped.connect(_on_action_dropped)
+
+
+func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
+	var line_format: String = "action_appended tick=%d player_id=%d action_type=%d slot_length=%d"
+	_write_line(line_format % [tick, player_id, action_type, slot_length])
+
+
+func _on_action_dropped(tick: int, player_id: int, action_type: int, slot_length: int, host_state: int) -> void:
+	var line_format: String = "action_dropped tick=%d player_id=%d action_type=%d slot_length=%d host_state=%d"
+	_write_line(line_format % [tick, player_id, action_type, slot_length, host_state])
+
+
+func _write_line(line: String) -> void:
+	if _file != null:
+		_file.store_line(line)
+		_file.flush()

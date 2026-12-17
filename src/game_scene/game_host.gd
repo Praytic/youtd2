@@ -7,10 +7,10 @@ class_name GameHost extends Node
 # has it's own tick, independent of the GameClient on the
 # host's client. Host sends timeslots periodically with an
 # interval equal to current "turn length" value.
-# 
+#
 # Note that server peer acts as a host and a peer at the
 # same time.
-# 
+#
 # There's an ACK system for timeslots. Host keeps track of
 # which timeslots have been ack'ed by clients. Each message
 # sent from host to a client contains all timeslots which
@@ -22,7 +22,6 @@ class_name GameHost extends Node
 # GameClient node in the tree, so that it is processed
 # first.
 
-
 enum HostState {
 	RUNNING,
 	WAITING_FOR_LAGGING_PLAYERS,
@@ -32,7 +31,7 @@ enum HostState {
 # 100ms was chosen so that turn length is short enough to
 # minimize input lag but not too often keep bandwidth usage
 # reasonable.
-# 
+#
 # Turn length affects input lag because when a player sends
 # an action to host, the action will be stored for a random
 # amount of time from 0ms to _turn_length before turn ends
@@ -50,7 +49,6 @@ const LAG_TIME_MSEC: float = 3000.0
 
 @export var _game_client: GameClient
 @export var _hud: HUD
-
 
 var _current_tick: int = 0
 var _turn_length: int
@@ -71,10 +69,10 @@ var _player_timeslot_send_queue: Dictionary = {}
 # and finished loading game scene.
 var _state: HostState = HostState.WAITING_FOR_LAGGING_PLAYERS
 
-
 #########################
 ###     Built-in      ###
 #########################
+
 
 func _ready():
 	if !multiplayer.is_server():
@@ -83,7 +81,7 @@ func _ready():
 	EventBus.host_requested_drop_lagging_players.connect(_on_host_requested_drop_lagging_players)
 
 	PlayerManager.players_created.connect(_on_players_created)
-	
+
 	_turn_length = Utils.get_turn_length()
 
 
@@ -100,6 +98,7 @@ func _physics_process(_delta: float):
 ###       Public      ###
 #########################
 
+
 @rpc("any_peer", "call_local", "reliable")
 func receive_alive_check_response():
 	var peer_id: int = multiplayer.get_remote_sender_id()
@@ -115,6 +114,19 @@ func receive_alive_check_response():
 @rpc("any_peer", "call_local", "reliable")
 func receive_action(action: Dictionary):
 	if _state != HostState.RUNNING:
+		if SimBus.action_dropped.has_connections():
+			var dropped_peer_id: int = multiplayer.get_remote_sender_id()
+			var dropped_player: Player = PlayerManager.get_player_by_peer_id(dropped_peer_id)
+			var dropped_player_id: int = dropped_player.get_id() if dropped_player != null else -1
+			var dropped_action_type: int = int(action.get(Action.Field.TYPE, -1))
+			SimBus.action_dropped.emit(
+				_current_tick,
+				dropped_player_id,
+				dropped_action_type,
+				_in_progress_timeslot.size(),
+				int(_state),
+			)
+
 		return
 
 #	NOTE: need to attach player id to action in this host
@@ -127,6 +139,12 @@ func receive_action(action: Dictionary):
 	action[Action.Field.PLAYER_ID] = player_id
 
 	_in_progress_timeslot.append(action)
+	SimBus.action_appended.emit(
+		_current_tick,
+		player_id,
+		int(action.get(Action.Field.TYPE, -1)),
+		_in_progress_timeslot.size(),
+	)
 
 
 # TODO: handle disconnections here. If player is
@@ -203,6 +221,7 @@ func receive_checksum_data_from_client(tick: int, checksum_data: Dictionary):
 ###      Private      ###
 #########################
 
+
 func _update_last_contact_time_for_player(player_id: int):
 	var ticks_msec: int = Time.get_ticks_msec()
 	_player_last_contact_time[player_id] = ticks_msec
@@ -222,14 +241,17 @@ func _update_state_running():
 		return
 
 #	Advance ticks on host and save completed timeslots
-	var update_tick_count: int = min(Globals.get_update_ticks_per_physics_tick(), Constants.MAX_UPDATE_TICKS_PER_PHYSICS_TICK)
+	var update_tick_count: int = min(
+		Globals.get_update_ticks_per_physics_tick(),
+		Constants.MAX_UPDATE_TICKS_PER_PHYSICS_TICK,
+	)
 
 	for i in range(0, update_tick_count):
 		var turn_ended: int = _current_tick % _turn_length == 0
 
 		if turn_ended:
 			_save_timeslot()
-		
+
 		_current_tick += 1
 
 #	Send timeslots
@@ -280,7 +302,7 @@ func _get_highest_ping() -> int:
 # timeslot ACK is too old.
 func _get_lagging_players() -> Array[Player]:
 	var lagging_player_list: Array[Player] = []
-	
+
 #	NOTE: skip lag check in singleplayer, to avoid the popup
 #	showing at the start of the game.
 	var player_mode: PlayerMode.enm = Globals.get_player_mode()
@@ -340,7 +362,12 @@ func _verify_checksums(tick: int):
 			_game_client.receive_desync_notification.rpc_id(peer_id, tick)
 
 
-func _log_desync_detected(tick: int, authority_player: Player, desynced_players: Array[String], player_to_checksum: Dictionary):
+func _log_desync_detected(
+	tick: int,
+	authority_player: Player,
+	desynced_players: Array[String],
+	player_to_checksum: Dictionary,
+):
 	push_error("========================================")
 	push_error("DESYNC DETECTED at tick %d" % tick)
 	push_error("========================================")
@@ -460,7 +487,7 @@ func _log_detailed_desync_data(tick: int):
 				peer_player_data["tomes"],
 				peer_player_data["lives"],
 				peer_player_data["level"],
-				desync_str
+				desync_str,
 			])
 
 	# Compare tower data
@@ -592,7 +619,7 @@ func _log_detailed_desync_data(tick: int):
 				peer_tower["exp"],
 				peer_tower["owner_id"],
 				peer_tower["items"].size(),
-				tower_desync_str
+				tower_desync_str,
 			])
 
 			# Log items
@@ -639,7 +666,7 @@ func _log_detailed_desync_data(tick: int):
 						peer_item["user_real"],
 						peer_item["user_real2"],
 						peer_item["user_real3"],
-						item_desync_str
+						item_desync_str,
 					])
 
 	# Add summary at the end of tower comparison
@@ -673,10 +700,11 @@ func _get_player_name_list(player_list: Array[Player]) -> Array[String]:
 ###     Callbacks     ###
 #########################
 
+
 func _on_players_created():
 	if !multiplayer.is_server():
 		return
-	
+
 	var player_list: Array[Player] = PlayerManager.get_player_list()
 
 	for player in player_list:
@@ -691,13 +719,13 @@ func _on_players_created():
 # message to check if lagging players respond. If there's a
 # response, host will stop considering those players to be
 # lagging.
-# 
+#
 # Also in this timeout, tell clients about which players are
 # lagging.
 func _on_alive_check_timer_timeout():
 	if !multiplayer.is_server():
 		return
-	
+
 	if _state != HostState.WAITING_FOR_LAGGING_PLAYERS:
 		return
 
@@ -714,6 +742,7 @@ func _on_alive_check_timer_timeout():
 
 	var lagging_player_name_list: Array[String] = _get_player_name_list(lagging_players)
 	_game_client.set_lagging_players.rpc(lagging_player_name_list)
+
 
 func _on_host_requested_drop_lagging_players():
 	if !multiplayer.is_server():
