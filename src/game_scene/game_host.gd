@@ -280,6 +280,16 @@ func _save_timeslot():
 
 		timeslots_to_send[_current_tick] = timeslot
 
+	if SimBus.timeslot_sealed.has_connections():
+		var player_ids: Array[int] = []
+		var action_types: Array[int] = []
+
+		for action in timeslot:
+			player_ids.append(int(action.get(Action.Field.PLAYER_ID, -1)))
+			action_types.append(int(action.get(Action.Field.TYPE, -1)))
+
+		SimBus.timeslot_sealed.emit(_current_tick, timeslot.size(), player_ids, action_types)
+
 
 # Returns highest ping of all players, in msec. Ping is
 # determined from the most recent ACK exchange.

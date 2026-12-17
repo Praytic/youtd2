@@ -18,6 +18,7 @@ func _ready() -> void:
 	_file = FileAccess.open("user://sim_trace.log", FileAccess.WRITE)
 	SimBus.action_appended.connect(_on_action_appended)
 	SimBus.action_dropped.connect(_on_action_dropped)
+	SimBus.timeslot_sealed.connect(_on_timeslot_sealed)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -28,6 +29,16 @@ func _on_action_appended(tick: int, player_id: int, action_type: int, slot_lengt
 func _on_action_dropped(tick: int, player_id: int, action_type: int, slot_length: int, host_state: int) -> void:
 	var line_format: String = "action_dropped tick=%d player_id=%d action_type=%d slot_length=%d host_state=%d"
 	_write_line(line_format % [tick, player_id, action_type, slot_length, host_state])
+
+
+func _on_timeslot_sealed(tick: int, action_count: int, player_ids: Array[int], action_types: Array[int]) -> void:
+	var action_list: PackedStringArray = []
+
+	for index in range(action_count):
+		action_list.append("%d:%d:%d" % [index, player_ids[index], action_types[index]])
+
+	var line_format: String = "timeslot_sealed tick=%d action_count=%d actions=%s"
+	_write_line(line_format % [tick, action_count, ",".join(action_list)])
 
 
 func _write_line(line: String) -> void:

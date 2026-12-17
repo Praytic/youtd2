@@ -24,6 +24,12 @@ signal action_appended(tick: int, player_id: int, action_type: int, slot_length:
 # timeslot length. host_state is the GameHost.HostState
 # value.
 signal action_dropped(tick: int, player_id: int, action_type: int, slot_length: int, host_state: int)
+# Host sealed the in-progress timeslot at a turn tick
+# and queued it for every player. player_ids and
+# action_types run parallel to the sealed actions in
+# slot order, so one index names one action. The host
+# builds both arrays only when a subscriber listens.
+signal timeslot_sealed(tick: int, action_count: int, player_ids: Array[int], action_types: Array[int])
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
