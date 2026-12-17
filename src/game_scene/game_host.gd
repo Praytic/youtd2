@@ -114,6 +114,19 @@ func receive_alive_check_response():
 @rpc("any_peer", "call_local", "reliable")
 func receive_action(action: Dictionary):
 	if _state != HostState.RUNNING:
+		if SimBus.action_dropped.has_connections():
+			var dropped_peer_id: int = multiplayer.get_remote_sender_id()
+			var dropped_player: Player = PlayerManager.get_player_by_peer_id(dropped_peer_id)
+			var dropped_player_id: int = dropped_player.get_id() if dropped_player != null else -1
+			var dropped_action_type: int = int(action.get(Action.Field.TYPE, -1))
+			SimBus.action_dropped.emit(
+				_current_tick,
+				dropped_player_id,
+				dropped_action_type,
+				_in_progress_timeslot.size(),
+				int(_state),
+			)
+
 		return
 
 #	NOTE: need to attach player id to action in this host
@@ -126,6 +139,12 @@ func receive_action(action: Dictionary):
 	action[Action.Field.PLAYER_ID] = player_id
 
 	_in_progress_timeslot.append(action)
+	SimBus.action_appended.emit(
+		_current_tick,
+		player_id,
+		int(action.get(Action.Field.TYPE, -1)),
+		_in_progress_timeslot.size(),
+	)
 
 
 # TODO: handle disconnections here. If player is

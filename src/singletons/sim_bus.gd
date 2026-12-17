@@ -1,0 +1,42 @@
+extends Node
+
+# Global bus for simulation facts. Emitters announce what
+# already happened, in past tense, at the point where it
+# happened. Subscribers observe. This bus is separate
+# from EventBus, which carries UI requests.
+#
+# NOTE: subscribers are observation only. A subscriber
+# must never change simulation state, never use the
+# simulation random generator and never call back into
+# the simulation, because peers running different
+# subscribers would desync.
+#
+# NOTE: a signal belongs here only if it names a point
+# where simulation state changes hands, with payloads
+# constant in space: ids, tick numbers, counts. Action
+# dictionaries and object graphs are never payloads.
+
+# Host put a received action into the in-progress
+# timeslot. slot_length counts this action.
+signal action_appended(tick: int, player_id: int, action_type: int, slot_length: int)
+# Host dropped a received action because the host was
+# not running. slot_length is the unchanged in-progress
+# timeslot length. host_state is the GameHost.HostState
+# value.
+signal action_dropped(tick: int, player_id: int, action_type: int, slot_length: int, host_state: int)
+
+const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
+
+
+# The trace recorder is the first subscriber. It is
+# connected only when trace logging is on, so a normal
+# game runs with no subscribers and emissions cost one
+# signal dispatch with no connections. Set the gate in
+# override.cfg to collect a trace:
+#
+#     [application]
+#     config/trace_logging=true
+func _ready() -> void:
+	if ProjectSettings.get_setting("application/config/trace_logging", false):
+		var trace_recorder: Node = TRACE_RECORDER_SCRIPT.new()
+		add_child(trace_recorder)
