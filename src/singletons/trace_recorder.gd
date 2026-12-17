@@ -19,6 +19,7 @@ func _ready() -> void:
 	SimBus.action_appended.connect(_on_action_appended)
 	SimBus.action_dropped.connect(_on_action_dropped)
 	SimBus.timeslot_sealed.connect(_on_timeslot_sealed)
+	SimBus.timeslots_acked.connect(_on_timeslots_acked)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -39,6 +40,16 @@ func _on_timeslot_sealed(tick: int, action_count: int, player_ids: Array[int], a
 
 	var line_format: String = "timeslot_sealed tick=%d action_count=%d actions=%s"
 	_write_line(line_format % [tick, action_count, ",".join(action_list)])
+
+
+func _on_timeslots_acked(tick: int, player_id: int, acked_ticks: Array[int]) -> void:
+	var tick_list: PackedStringArray = []
+
+	for acked_tick in acked_ticks:
+		tick_list.append(str(acked_tick))
+
+	var line_format: String = "timeslots_acked tick=%d player_id=%d acked_count=%d acked_ticks=%s"
+	_write_line(line_format % [tick, player_id, acked_ticks.size(), ",".join(tick_list)])
 
 
 func _write_line(line: String) -> void:

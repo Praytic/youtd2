@@ -30,6 +30,15 @@ signal action_dropped(tick: int, player_id: int, action_type: int, slot_length: 
 # slot order, so one index names one action. The host
 # builds both arrays only when a subscriber listens.
 signal timeslot_sealed(tick: int, action_count: int, player_ids: Array[int], action_types: Array[int])
+# Host received one player's ack of the timeslots
+# that player last received and erased them from
+# that player's send queue. tick is the host tick at
+# receipt and acked_ticks are the acked slot ticks
+# in the order the player sent them, repeats
+# included, because the ping timer resends the same
+# list until a new batch replaces it. The host
+# builds the array only when a subscriber listens.
+signal timeslots_acked(tick: int, player_id: int, acked_ticks: Array[int])
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
