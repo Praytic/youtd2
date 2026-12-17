@@ -190,14 +190,21 @@ StartWaveAt(l) ==
     /\ cooldown' = TRUE
     /\ timerArmed' = FALSE
 
+\* Team, creep-count, and ghost variables. Wave starts, cooldown
+\* expiry, and drops leave all of these unchanged and add back the
+\* wave-start machinery (and dropped, where it does not change).
+CountersAndTeamUnchanged ==
+    UNCHANGED <<lives, finished, won, lost, spawned, aliveReg, aliveUnreg,
+                killed, leaked, removed, income, finishedWhileFinished,
+                bounty, totalDamage>>
+
 StartFirstWave ==
     /\ ~started
     /\ started' = TRUE
     /\ level' = level
     /\ StartWaveAt(1)
-    /\ UNCHANGED <<lives, finished, won, lost, dropped, spawned, aliveReg,
-                   aliveUnreg, killed, leaked, removed, income,
-                   finishedWhileFinished, bounty, totalDamage>>
+    /\ UNCHANGED dropped
+    /\ CountersAndTeamUnchanged
 
 \* start_next_wave, via manual action (gated, W7) or timer (ungated).
 StartNextWave(source) ==
@@ -210,25 +217,22 @@ StartNextWave(source) ==
     /\ (source = "Timer" => timerArmed)
     /\ level' = level + 1
     /\ StartWaveAt(level + 1)
-    /\ UNCHANGED <<started, lives, finished, won, lost, dropped, spawned,
-                   aliveReg, aliveUnreg, killed, leaked, removed, income,
-                   finishedWhileFinished, bounty, totalDamage>>
+    /\ UNCHANGED <<started, dropped>>
+    /\ CountersAndTeamUnchanged
 
 ExpireCooldown ==
     /\ cooldown
     /\ cooldown' = FALSE
-    /\ UNCHANGED <<level, started, timerArmed, lives, finished, won, lost,
-                   dropped, waveState, spawnerWave, spawned, aliveReg,
-                   aliveUnreg, killed, leaked, removed, income,
-                   finishedWhileFinished, bounty, totalDamage>>
+    /\ UNCHANGED <<level, started, timerArmed, dropped, waveState,
+                   spawnerWave>>
+    /\ CountersAndTeamUnchanged
 
 Drop(p) ==
     /\ ~dropped[p]
     /\ dropped' = [dropped EXCEPT ![p] = TRUE]
-    /\ UNCHANGED <<level, started, cooldown, timerArmed, lives, finished,
-                   won, lost, waveState, spawnerWave, spawned, aliveReg,
-                   aliveUnreg, killed, leaked, removed, income,
-                   finishedWhileFinished, bounty, totalDamage>>
+    /\ UNCHANGED <<level, started, cooldown, timerArmed, waveState,
+                   spawnerWave>>
+    /\ CountersAndTeamUnchanged
 
 \* CreepSpawner._spawn_next_creep; the last spawn flips the wave to
 \* Spawned and emits wave_spawned, which may arm the autospawn timer
@@ -251,6 +255,10 @@ SpawnCreep(p) ==
                    dropped, aliveUnreg, killed, leaked, removed, income,
                    finishedWhileFinished, bounty, totalDamage>>
 
+\* Ghost-counter grid incremented at (p, l) exactly when cond holds.
+IncGrid(grid, p, l, cond) ==
+    IF cond THEN [grid EXCEPT ![p][l] = grid[p][l] + 1] ELSE grid
+
 \* One creep leaves the game: killed or leaked, registered in wave l
 \* (l in Levels) or unregistered (l = 0, W3). A registered removal
 \* that empties a Spawned wave finishes it (W2) unless the leak
@@ -261,22 +269,24 @@ RemoveCreep(p, l, kind, spawnChild) ==
     /\ (l = 0 => aliveUnreg[p] > 0)
     /\ spawnChild => (kind = "Kill" /\ l \in Levels
                       /\ aliveUnreg[p] < MaxChildren)
-    /\ LET dmg == IF kind # "Leak" THEN 0
+    /\ LET reg == l \in Levels
+           dmg == IF kind # "Leak" THEN 0
                   ELSE IF l = WaveCount THEN InitLives ELSE 1
            newLives == IF lives > dmg THEN lives - dmg ELSE 0
            loses == kind = "Leak" /\ newLives = 0
-           aliveAfter == IF l \in Levels
+           aliveAfter == IF reg
                          THEN [aliveReg EXCEPT ![p][l] = aliveReg[p][l] - 1]
                          ELSE aliveReg
-           waveFinishes == ~loses /\ l \in Levels
+           waveFinishes == ~loses /\ reg
                            /\ aliveAfter[p][l] = 0
                            /\ waveState[p][l] = "Spawned"
            wsAfter == [q \in Players |-> [m \in Levels |->
                 IF loses /\ waveState[q][m] = "Spawned" THEN "Finished"
                 ELSE IF waveFinishes /\ q = p /\ m = l THEN "Finished"
                 ELSE waveState[q][m]]]
-           wins == waveFinishes /\ ~finished /\ l = WaveCount
-                   /\ AllFinished(wsAfter, l)
+           allFin == AllFinished(wsAfter, l)
+           paysIncome == waveFinishes /\ ~finished
+           wins == paysIncome /\ l = WaveCount /\ allFin
        IN
        /\ lives' = newLives
        /\ totalDamage' = totalDamage + dmg
@@ -292,22 +302,16 @@ RemoveCreep(p, l, kind, spawnChild) ==
        /\ spawnerWave' = IF loses THEN [q \in Players |-> 0] ELSE spawnerWave
        /\ timerArmed' = IF loses THEN FALSE
                         ELSE timerArmed
-                             \/ (waveFinishes /\ ~finished /\ l = level
-                                 /\ l < WaveCount /\ AllFinished(wsAfter, l))
-       /\ killed' = IF kind = "Kill" /\ l \in Levels
-                    THEN [killed EXCEPT ![p][l] = killed[p][l] + 1]
-                    ELSE killed
-       /\ leaked' = IF kind = "Leak" /\ l \in Levels
-                    THEN [leaked EXCEPT ![p][l] = leaked[p][l] + 1]
-                    ELSE leaked
+                             \/ (paysIncome /\ l = level
+                                 /\ l < WaveCount /\ allFin)
+       /\ killed' = IncGrid(killed, p, l, kind = "Kill" /\ reg)
+       /\ leaked' = IncGrid(leaked, p, l, kind = "Leak" /\ reg)
        /\ removed' = [q \in Players |-> [m \in Levels |->
                 removed[q][m] + (IF loses THEN aliveAfter[q][m] ELSE 0)]]
-       /\ bounty' = IF kind = "Kill" /\ l \in Levels
+       /\ bounty' = IF kind = "Kill" /\ reg
                     THEN [bounty EXCEPT ![p] = bounty[p] + 1]
                     ELSE bounty
-       /\ income' = IF waveFinishes /\ ~finished
-                    THEN [income EXCEPT ![p][l] = income[p][l] + 1]
-                    ELSE income
+       /\ income' = IncGrid(income, p, l, paysIncome)
        /\ finishedWhileFinished' = [q \in Players |-> [m \in Levels |->
                 finishedWhileFinished[q][m]
                 \/ (wsAfter[q][m] = "Finished"
