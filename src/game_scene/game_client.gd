@@ -3,21 +3,19 @@ class_name GameClient extends Node
 
 # GameClient for the game ticks, synchronized with the
 # server.
-# 
+#
 # GameClient ticks 30 times per second (based on
 # physics_ticks_per_second config value).
-# 
+#
 # Peers send actions requested by local player to host.
 # Host combines all actions into timeslots and sends
 # timeslots to all peers.
-# 
+#
 # Stops ticking if a timeslot is not ready for current tick.
-# 
+#
 # The end result is that clients are synchronized.
 
-
 signal received_first_timeslot()
-
 
 # NOTE: this value determines how fast timeslot buffer
 # lowers when ping decreases. Higher value = faster
@@ -27,7 +25,6 @@ const PING_HISTORY_SIZE: int = 10
 const TICKS_PER_SECOND: int = 30
 const CHECKSUM_PERIOD_TICKS: int = TICKS_PER_SECOND * GameHost.MULTIPLAYER_TURN_LENGTH
 
-
 var _tick_delta: float
 var _current_tick: int = 0
 var _turn_length: int
@@ -36,7 +33,6 @@ var _turn_length: int
 # situations where client runs out of timeslots and has to
 # stall until next one arrives.
 var _timeslot_buffer_size: float
-
 # A map of timeslots. Need to keep a map in case we receive
 # future timeslots before we processed current one.
 # {tick -> timeslot}
@@ -49,7 +45,6 @@ var _last_received_timeslot_list: Array = []
 # Store checksum data for desync debugging: {tick -> checksum_data_dict}
 var _checksum_data_map: Dictionary = {}
 
-
 @export var _game_host: GameHost
 @export var _game_time: GameTime
 @export var _hud: HUD
@@ -57,10 +52,10 @@ var _checksum_data_map: Dictionary = {}
 @export var _chat_commands: ChatCommands
 @export var _select_unit: SelectUnit
 
-
 #########################
 ###     Built-in      ###
 #########################
+
 
 func _ready():
 	var tick_rate: int = ProjectSettings.get_setting("physics/common/physics_ticks_per_second")
@@ -93,6 +88,7 @@ func _physics_process(_delta: float):
 ###       Public      ###
 #########################
 
+
 func set_paused_by_host(value: bool):
 	_paused_by_host = value
 
@@ -116,7 +112,7 @@ func receive_alive_check():
 
 # Receive timeslot sent by host to this client and receive
 # turn length
-# 
+#
 # NOTE: this f-n needs to handle cases where timeslots
 # are received out of order.
 @rpc("authority", "call_local", "reliable")
@@ -163,6 +159,7 @@ func receive_pong():
 func set_enet_player_names(player_name_map: Dictionary):
 	Globals._enet_peer_id_to_player_name = player_name_map
 
+
 # NOTE: arg must be Array instead of Array[String]. RPC
 # calls have typing issues
 @rpc("authority", "call_local", "reliable")
@@ -171,6 +168,7 @@ func set_lagging_players(lagging_player_list: Array):
 
 	_hud.set_waiting_for_lagging_players_indicator_player_list(lagging_player_list)
 	_hud.set_waiting_for_lagging_players_indicator_visible(players_are_lagging)
+
 
 # Receive desync notification from server and send back stored checksum data
 @rpc("authority", "call_local", "reliable")
@@ -183,16 +181,19 @@ func receive_desync_notification(tick: int):
 	else:
 		push_error("  ERROR: No stored checksum data for tick %d" % tick)
 
+
 # notification from the authority to drop a given player.  Typically a result of lagging players,
-# but the lagging players list will be reset *separately* once the host recovers from the wait loop 
+# but the lagging players list will be reset *separately* once the host recovers from the wait loop
 @rpc("authority", "call_local", "reliable")
 func receive_drop_player_notification(id: int):
 	push_warning("dropping player by id %s" % id)
 	PlayerManager.drop_player(id)
 
+
 #########################
 ###      Private      ###
 #########################
+
 
 # NOTE: buffer value rises instantly but lowers gradually.
 # This is to prevent abrupt changes in input latency.
@@ -215,7 +216,7 @@ func _should_tick(ticks_during_this_process: int) -> bool:
 	var too_many_ticks: bool = ticks_during_this_process > Constants.MAX_UPDATE_TICKS_PER_PHYSICS_TICK
 	if too_many_ticks:
 		return false
-	
+
 #	If current tick needs a timeslot and client hasn't
 #	received timeslot from host yet, client has to wait
 	var need_timeslot: bool = _current_tick % _turn_length == 0
@@ -232,14 +233,17 @@ func _should_tick(ticks_during_this_process: int) -> bool:
 		var latest_timeslot_tick: int = timeslot_ticks.back()
 		var ticks_to_latest_timeslot: int = latest_timeslot_tick - _current_tick
 		var buffer_is_too_big: bool = ticks_to_latest_timeslot > _timeslot_buffer_size
-		
+
 		if buffer_is_too_big:
 			return true
 
 #	If don't need to fast forward, tick at regular pace (1
 #	tick per process() call or more if custom game speed is
 #	set)
-	var update_tick_count: int = min(Globals.get_update_ticks_per_physics_tick(), Constants.MAX_UPDATE_TICKS_PER_PHYSICS_TICK)
+	var update_tick_count: int = min(
+		Globals.get_update_ticks_per_physics_tick(),
+		Constants.MAX_UPDATE_TICKS_PER_PHYSICS_TICK,
+	)
 	var should_tick: bool = ticks_during_this_process < update_tick_count
 
 	return should_tick
@@ -248,7 +252,7 @@ func _should_tick(ticks_during_this_process: int) -> bool:
 func _do_tick():
 	var need_timeslot: bool = _current_tick % _turn_length == 0
 	var have_timeslot: bool = _timeslot_map.has(_current_tick)
-	
+
 	if need_timeslot && !have_timeslot:
 		return
 
@@ -403,7 +407,7 @@ func _execute_action(action: Dictionary):
 
 	if player == null:
 		push_error("player is null")
-		
+
 		return
 
 	var action_type: Action.Type = action[Action.Field.TYPE]
@@ -500,6 +504,7 @@ func _get_ping_max() -> float:
 #########################
 ###     Callbacks     ###
 #########################
+
 
 # Periodically send a ping from client to host. This ping is
 # used to calculate ping time. It also includes a list of
