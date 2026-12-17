@@ -1,0 +1,10 @@
+# Repeated words are almost nonexistent in the documentation:
+# two legacy hits in tools/README.md (a path and an argument list),
+# which is why this is a warning and not an error.
+extends: repetition
+message: "Repeated word '%s'."
+level: warning
+ignorecase: true
+alpha: true
+tokens:
+  - '[A-Za-z]+'

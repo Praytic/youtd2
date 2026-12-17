@@ -1,0 +1,17 @@
+# US spelling is uniform in the documentation (behavior 36 to 0,
+# color 38 to 0, center 15 to 1; the one "centre" is a legacy
+# comment in xeno_research_facility.gd, which is why this is a
+# warning and not an error).
+extends: substitution
+message: "Use US spelling: '%s' instead of '%s'."
+level: warning
+ignorecase: true
+swap:
+  behaviour: behavior
+  colour: color
+  centre: center
+  initialise: initialize
+  organise: organize
+  customise: customize
+  minimise: minimize
+  licence: license

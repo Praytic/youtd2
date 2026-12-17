@@ -1,0 +1,11 @@
+# Markdown documentation here is short and plain: 25 files, most
+# under 50 words, the longest README sentence about 35 words. A
+# sentence over 45 words is foreign to the house shape. Warning
+# only; split the sentence or make it a list.
+extends: occurrence
+message: "Sentence of %s words; house documentation keeps sentences under 45 words."
+level: warning
+scope: sentence
+token: '[A-Za-z]+'
+min: 1
+max: 45

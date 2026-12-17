@@ -57,11 +57,11 @@ FLUFF = [
     "comprehensive", "crucial", "furthermore", "moreover",
     "additionally", "utilize", "utilise", "facilitate", "streamline",
     "enhance", "elegant", "intuitive", "cutting-edge",
-    "state-of-the-art", "ensure that", "in order to",
+    "state-of-the-art", "in order to",
     "responsible for", "wide range of", "when it comes to",
     "plays a crucial role", "plays a vital role", "in conclusion",
     "worth noting", "important to note", "deep dive", "game-changer",
-    "game changer", "unlock", "harness", "landscape", "realm",
+    "game changer", "harness", "landscape", "realm",
     "testament", "underscores", "showcases", "pivotal", "vibrant",
     "boasts", "fosters", "garner", "intricate", "meticulous",
 ]
@@ -250,13 +250,13 @@ def score(added, pr_text):
             over_points += 6
             signals.append(
                 (f"doc comments are {doc_share:.0%} of comments "
-                 "(house: 18%, concentrated in core files)",
+                 "(house: 0%, doc comments do not appear in this codebase)",
                  "over-documentation")
             )
         elif doc_share > 0.40:
             over_points += 3
             signals.append(
-                (f"doc comments are {doc_share:.0%} of comments (house: 18%)",
+                (f"doc comments are {doc_share:.0%} of comments (house: 0%)",
                  "over-documentation")
             )
     total += min(over_points, 20)

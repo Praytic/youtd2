@@ -1,0 +1,10 @@
+# Comment lines average 41 characters, p95 is 60, and only 9 of
+# about 7,100 exceed 120. Long comments wrap into a block of short
+# lines instead. Warning only, for the 9 legacy lines.
+extends: existence
+message: "Comment line over 120 characters; wrap it into a block of short lines."
+level: warning
+scope: raw
+nonword: true
+tokens:
+  - '(?m)^\s*#.{121,}$'
