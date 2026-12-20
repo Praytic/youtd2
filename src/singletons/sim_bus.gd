@@ -47,6 +47,15 @@ signal timeslots_delivered(tick: int, player_id: int, batch_ticks: Array[int])
 # ack list as a whole. The client builds the array
 # only when a subscriber listens.
 signal timeslots_received(tick: int, player_id: int, batch_ticks: Array[int])
+# Host received one player's ack of the timeslots
+# that player last received and erased them from
+# that player's send queue. tick is the host tick at
+# receipt and acked_ticks are the acked slot ticks
+# in the order the player sent them, repeats
+# included, because the ping timer resends the same
+# list until a new batch replaces it. The host
+# builds the array only when a subscriber listens.
+signal timeslots_acked(tick: int, player_id: int, acked_ticks: Array[int])
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 

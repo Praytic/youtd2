@@ -185,6 +185,14 @@ func receive_ping(last_received_timeslot_list: Array):
 	for tick in last_received_timeslot_list:
 		timeslots_to_send.erase(tick)
 
+	if SimBus.timeslots_acked.has_connections():
+		var acked_ticks: Array[int] = []
+
+		for acked_tick in last_received_timeslot_list:
+			acked_ticks.append(int(acked_tick))
+
+		SimBus.timeslots_acked.emit(_current_tick, player_id, acked_ticks)
+
 	_game_client.receive_pong.rpc_id(peer_id)
 
 
