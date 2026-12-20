@@ -115,6 +115,17 @@ signal economy_action_rejected(
 # the event validates the E1 clamp accounting in
 # the Economy spec against reality.
 signal balance_clamped(player_id: int, balance: String, requested: int, clamped: int)
+# A player's wave finished and the wave income was
+# paid. income_amounts holds the upkeep and the
+# interest on the gold held before the payment, in
+# that order. gold_centi holds the player gold in
+# centiunits before and after the payment, in that
+# order, so the difference is the income the payment
+# added, apart from any clamp at the gold cap. Maps
+# to the Economy spec WaveIncome action. The two
+# arrays keep the payload constant in space and the
+# recorder handler within the parameter budget.
+signal wave_income_paid(player_id: int, level: int, income_amounts: Array[int], gold_centi: Array[int])
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 

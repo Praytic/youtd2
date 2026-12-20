@@ -792,8 +792,12 @@ func _on_wave_spawner_wave_finished(level: int):
 	var current_gold: int = _gold_centi / 100
 	var interest: int = floori(min(current_gold * _interest_rate, INTEREST_GAIN_MAX))
 	var income: int = upkeep + interest
+	var gold_centi_before: int = _gold_centi
 	var source_is_income: bool = true
 	add_gold(income, source_is_income)
+
+	if SimBus.wave_income_paid.has_connections():
+		SimBus.wave_income_paid.emit(_id, level, [upkeep, interest], [gold_centi_before, _gold_centi])
 
 	add_tomes(KNOWLEDGE_TOMES_INCOME)
 
