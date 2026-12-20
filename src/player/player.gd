@@ -14,20 +14,18 @@ signal roll_was_disabled()
 signal rolled_starting_towers()
 signal game_lose()
 
-
 const STARTING_ELEMENT_COST = 20
 const MAX_FOOD_CAP: int = 300
 const INITIAL_FOOD_CAP: int = 55
-const MAX_GOLD = 999999
+const MAX_GOLD = 999_999
 # NOTE: the interest gain max value comes from the JASS code
 # for original game
 const INTEREST_GAIN_MAX: int = 1000
-const MAX_KNOWLEDGE_TOMES: int = 999999
+const MAX_KNOWLEDGE_TOMES: int = 999_999
 const KNOWLEDGE_TOMES_INCOME: int = 8
 const INITIAL_TOWER_ROLL_COUNT: int = 6
 const INITIAL_GOLD: int = 70
 const INITIAL_TOMES: int = 90
-
 const PLAYER_COLOR_MAP: Dictionary = {
 	0: Color.RED,
 	1: Color.ROYAL_BLUE,
@@ -38,7 +36,6 @@ const PLAYER_COLOR_MAP: Dictionary = {
 	6: Color.BROWN,
 	7: Color.PINK,
 }
-
 
 var _team: Team = null
 var _total_damage: float = 0
@@ -81,21 +78,21 @@ var _is_dropped: bool = false
 
 @onready var _floating_text_container: Node = get_tree().get_root().get_node("GameScene/World/FloatingTextContainer")
 
-
 #########################
 ###     Built-in      ###
 #########################
 
+
 func _ready():
 	_wave_spawner.set_player(self)
-	
+
 	for element in Element.get_list():
 		_element_level_map[element] = 0
 
 	_gold_centi += Config.cheat_gold() * 100
 	_tomes += Config.cheat_tomes()
 	_food_cap += Config.cheat_food_cap()
-	
+
 	_item_stash.set_player(self)
 	_horadric_stash.set_player(self)
 
@@ -105,6 +102,7 @@ func _ready():
 #########################
 ###       Public      ###
 #########################
+
 
 # NOTE: this attack range bonus will be applied to all
 # towers created by this player. There is a Wisdom Upgrade
@@ -164,7 +162,11 @@ func clear_all_autooil():
 # up at a time
 func create_focus_target_effect(target: Unit):
 	Effect.destroy_effect(_focus_target_effect_id)
-	var effect: int = Effect.create_simple_at_unit_attached("res://src/effects/target_arrow.tscn", target, Unit.BodyPart.HEAD)
+	var effect: int = Effect.create_simple_at_unit_attached(
+		"res://src/effects/target_arrow.tscn",
+		target,
+		Unit.BodyPart.HEAD,
+	)
 	Effect.set_lifetime(effect, 2.0)
 	_focus_target_effect_id = effect
 
@@ -175,7 +177,7 @@ func vote_ready():
 
 	_is_ready = true
 	var player_name: String = get_player_name_with_color()
-	Messages.add_normal(null, tr("MESSAGE_PLAYER_IS_READY").format({PLAYER_NAME = player_name}))
+	Messages.add_normal(null, tr("MESSAGE_PLAYER_IS_READY").format({ PLAYER_NAME = player_name }))
 	voted_ready.emit()
 
 
@@ -189,7 +191,7 @@ func generate_waves():
 
 
 func start_wave(level: int):
-	if (_is_dropped):
+	if _is_dropped:
 		return
 	_wave_spawner.start_wave(level)
 
@@ -208,7 +210,7 @@ func wave_is_in_progress() -> bool:
 		return false
 
 	var current_wave_state: Wave.State = current_wave.state
-	var is_in_progress: bool = current_wave_state == Wave.State.PENDING || current_wave_state == Wave.State.SPAWNING 
+	var is_in_progress: bool = current_wave_state == Wave.State.PENDING || current_wave_state == Wave.State.SPAWNING
 
 	return is_in_progress
 
@@ -265,31 +267,36 @@ func get_tower_count_for_starting_roll() -> int:
 func research_element(element: Element.enm):
 	var research_cost: int = get_research_cost(element)
 	spend_tomes(research_cost)
-	
+
 	_element_level_map[element] += 1
 	element_level_changed.emit()
 
 
 func get_element_level(element: Element.enm) -> int:
 	var level: int = _element_level_map[element]
-	
+
 	return level
 
 
 func get_element_level_map() -> Dictionary:
 	return _element_level_map
 
+
 func get_max_element_level_bonus() -> int:
 	return _max_element_level_bonus
+
 
 func get_max_element_level() -> int:
 	return Constants.MAX_ELEMENT_LEVEL_BASE + get_max_element_level_bonus()
 
+
 func get_max_tower_level_bonus() -> int:
 	return _max_tower_level_bonus
 
+
 func get_max_tower_level() -> int:
 	return min(Constants.TOWER_MAX_LEVEL_BASE + get_max_tower_level_bonus(), Constants.TOWER_MAX_LEVEL_WITH_BONUS)
+
 
 func get_research_cost(element: Element.enm) -> int:
 	var level: int = get_element_level(element)
@@ -365,7 +372,7 @@ func get_team() -> Team:
 func display_floating_text_x(text: String, unit: Unit, color: Color, velocity: float, fadepoint: float, time: float):
 	if self != PlayerManager.get_local_player():
 		return
-	
+
 	var floating_text = Preloads.floating_text_scene.instantiate()
 	floating_text.text = text
 	floating_text.color = color
@@ -377,7 +384,16 @@ func display_floating_text_x(text: String, unit: Unit, color: Color, velocity: f
 
 
 # NOTE: player.displayFloatingTextX2() in JASS
-func display_floating_text_x_2(text: String, unit: Unit, color: Color, velocity: float, fadepoint: float, time: float, _scale: float, random_offset: float):
+func display_floating_text_x_2(
+	text: String,
+	unit: Unit,
+	color: Color,
+	velocity: float,
+	fadepoint: float,
+	time: float,
+	_scale: float,
+	random_offset: float,
+):
 	if self != PlayerManager.get_local_player():
 		return
 
@@ -563,12 +579,12 @@ func add_food_for_tower(tower_id: int):
 func remove_food_for_tower(tower_id: int):
 	var food_cost: int = TowerProperties.get_food_cost(tower_id)
 	var new_food: int = _food - food_cost
-	
+
 	if new_food < 0:
 		push_error("Tried to change food below 0.")
 
 		return
-	
+
 	_food = new_food
 
 
@@ -640,7 +656,7 @@ func get_wisdom_modifier() -> Modifier:
 # SelectUnit class at the moment. Need to figure out how to
 # factor it properly, to have correct syncing in multiplayer
 # and without sacrificing responsiveness.
-# 
+#
 # NOTE: this f-n should be called only by ActionSelectUnit
 func set_selected_unit(new_selected_unit: Unit):
 	var old_selected_unit: Unit = _selected_unit
@@ -669,12 +685,12 @@ func roll_starting_towers():
 	var rolled_towers: Array[int] = TowerDistribution.generate_random_towers_with_count(self, _tower_count_for_starting_roll)
 	_tower_stash.add_towers(rolled_towers)
 	_add_message_about_rolled_towers(rolled_towers)
-	
+
 #	NOTE: the number of rerolls is limited in multiplayer so
 #	that players can compete fairly. In singleplayer, make
 #	the reroll amount unlimited because player can restart
 #	the game to reset rerolls anyway.
-# 
+#
 #	[ORIGINAL_GAME_DEVIATION] In original game, the reroll
 #	count was limited even in singleplayer.
 	var player_mode: PlayerMode.enm = Globals.get_player_mode()
@@ -685,7 +701,10 @@ func roll_starting_towers():
 	var can_roll_again: bool = _tower_count_for_starting_roll > 0
 
 	if can_roll_again:
-		Messages.add_normal(self, tr("MESSAGE_REROLLS_REMAINING").format({REROLL_COUNT = _tower_count_for_starting_roll}))
+		Messages.add_normal(
+			self,
+			tr("MESSAGE_REROLLS_REMAINING").format({ REROLL_COUNT = _tower_count_for_starting_roll }),
+		)
 	else:
 		disable_rolling()
 
@@ -700,6 +719,7 @@ func emit_game_lose_signal():
 ###      Private      ###
 #########################
 
+
 func _set_gold_centi(value_centi: int):
 	_gold_centi = clampi(value_centi, 0, MAX_GOLD * 100)
 
@@ -713,7 +733,7 @@ func _add_message_about_rolled_towers(rolled_towers: Array[int]):
 
 #	Sort tower list by element to group messages for same
 #	element together
-	rolled_towers.sort_custom(func(a, b): 
+	rolled_towers.sort_custom(func(a, b):
 		var element_a: int = TowerProperties.get_element(a)
 		var element_b: int = TowerProperties.get_element(b)
 		return element_a < element_b)
@@ -749,10 +769,12 @@ func _determine_player_name() -> String:
 
 	return player_name
 
+
 func drop():
 	_is_dropped = true
 	_team.remove_player(self)
 	_player_name = "<DISCONNECTED>"
+
 
 #########################
 ###     Callbacks     ###
@@ -771,8 +793,8 @@ func _on_wave_spawner_wave_finished(level: int):
 
 	_builder.apply_wave_finished_effect(self)
 
-	Messages.add_normal(self, tr("MESSAGE_LEVEL_COMPLETED").format({LEVEL = level}))
-	Messages.add_normal(self, tr("MESSAGE_INCOME").format({UPKEEP = upkeep, INTEREST = interest}))
+	Messages.add_normal(self, tr("MESSAGE_LEVEL_COMPLETED").format({ LEVEL = level }))
+	Messages.add_normal(self, tr("MESSAGE_INCOME").format({ UPKEEP = upkeep, INTEREST = interest }))
 
 	var game_mode_is_random: bool = Globals.game_mode_is_random()
 	if game_mode_is_random:
@@ -790,7 +812,7 @@ func _on_wave_spawner_wave_finished(level: int):
 	var too_many_tomes: bool = current_tomes >= Constants.TOMES_WARNING_THRESHOLD
 	var tome_warnings_are_stopped: bool = level >= Constants.WAVE_LEVEL_AFTER_WHICH_TOME_WARNINGS_STOP
 	if too_many_tomes && !tome_warnings_are_stopped:
-		Messages.add_normal(self, tr("MESSAGE_UNSPENT_TOMES").format({TOME_COUNT = current_tomes}))
+		Messages.add_normal(self, tr("MESSAGE_UNSPENT_TOMES").format({ TOME_COUNT = current_tomes }))
 
 	wave_finished.emit(level)
 
