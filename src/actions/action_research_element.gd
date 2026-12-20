@@ -12,13 +12,17 @@ static func make(element_arg: Element.enm) -> Action:
 
 static func execute(action: Dictionary, player: Player):
 	var element: Element.enm = action[Action.Field.ELEMENT]
+	var balances_before: Array[int] = Action.capture_balances(player)
 
 	var verify_ok: bool = ActionResearchElement.verify(player, element)
 
 	if !verify_ok:
+		Action.emit_economy_action_rejected(player, Action.Type.RESEARCH_ELEMENT, -1, -1, balances_before)
 		return
 
 	player.research_element(element)
+
+	Action.emit_economy_action_executed(player, Action.Type.RESEARCH_ELEMENT, -1, -1, balances_before)
 
 
 static func verify(player: Player, element: Element.enm) -> bool:

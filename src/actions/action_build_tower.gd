@@ -14,17 +14,19 @@ static func make(tower_id_arg: int, position_arg: Vector2) -> Action:
 static func execute(action: Dictionary, player: Player, build_space: BuildSpace):
 	var tower_id: int = action[Action.Field.TOWER_ID]
 	var mouse_pos: Vector2 = action[Action.Field.POSITION]
+	var balances_before: Array[int] = Action.capture_balances(player)
 
 	var verify_ok: bool = ActionBuildTower.verify(player, build_space, tower_id, mouse_pos)
 
 	if !verify_ok:
+		Action.emit_economy_action_rejected(player, Action.Type.BUILD_TOWER, tower_id, -1, balances_before)
 		return
 
 	player.add_food_for_tower(tower_id)
-	
+
 	var build_cost: float = TowerProperties.get_cost(tower_id)
 	player.spend_gold(build_cost)
-	
+
 	var tomes_cost: int = TowerProperties.get_tome_cost(tower_id)
 	player.spend_tomes(tomes_cost)
 
@@ -50,10 +52,16 @@ static func execute(action: Dictionary, player: Player, build_space: BuildSpace)
 
 	build_space.set_occupied_by_tower(new_tower, true)
 
-	var effect: int = Effect.create_simple_at_unit("res://src/effects/build_tower.tscn", new_tower, Unit.BodyPart.ORIGIN)
+	var effect: int = Effect.create_simple_at_unit(
+		"res://src/effects/build_tower.tscn",
+		new_tower,
+		Unit.BodyPart.ORIGIN,
+	)
 	Effect.set_z_index(effect, Effect.Z_INDEX_BELOW_TOWERS)
 
 	EventBus.built_a_tower.emit()
+
+	Action.emit_economy_action_executed(player, Action.Type.BUILD_TOWER, tower_id, -1, balances_before)
 
 
 static func verify(player: Player, build_space: BuildSpace, tower_id: int, mouse_pos: Vector2) -> bool:

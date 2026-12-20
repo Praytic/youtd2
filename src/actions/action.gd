@@ -4,13 +4,12 @@ class_name Action
 # Wraps Dictionary which needs to be passed through RPC.
 # Need to pass Dictionaries through RPC because Godot RPC
 # doesn't support passing custom classes.
-# 
+#
 # Parameters -> Action:
 #     var action: Action = ActionFoo.make(bar, baz)
 #
 # Action -> Dictionary:
 #     var serialized_action: Dictionary = action.serialize()
-
 
 enum Field {
 	TYPE,
@@ -30,7 +29,6 @@ enum Field {
 	ELEMENT,
 	WISDOM_UPGRADES,
 }
-
 enum Type {
 	NONE,
 	IDLE,
@@ -59,13 +57,12 @@ enum Type {
 	SORT_ITEM_STASH,
 }
 
-
 var _data: Dictionary
-
 
 #########################
 ###     Built-in      ###
 #########################
+
 
 func _init(data: Dictionary):
 	_data = data
@@ -75,5 +72,66 @@ func _init(data: Dictionary):
 ###       Public      ###
 #########################
 
+
 func serialize() -> Dictionary:
 	return _data
+
+
+# Reads the player balances an economy action event
+# carries: gold in centiunits, tomes and food. Reads
+# them only when a SimBus subscriber listens for an
+# economy action event, so a normal game pays one
+# has_connections check per economy action and the
+# returned array stays empty.
+static func capture_balances(player: Player) -> Array[int]:
+	if SimBus.economy_action_executed.has_connections() || SimBus.economy_action_rejected.has_connections():
+		return [roundi(player.get_gold() * 100), player.get_tomes(), player.get_food()]
+
+	return []
+
+
+# Announces an economy action that passed its verify
+# step and ran, with the balances from before the
+# action and the balances the player holds now. Does
+# nothing when capture_balances read nothing, which
+# is the case whenever no subscriber listens.
+static func emit_economy_action_executed(
+	player: Player,
+	action_type: Type,
+	tower_id: int,
+	prev_tower_id: int,
+	balances_before: Array[int],
+) -> void:
+	if balances_before.is_empty():
+		return
+
+	var balances_after: Array[int] = [roundi(player.get_gold() * 100), player.get_tomes(), player.get_food()]
+	SimBus.economy_action_executed.emit(
+		player.get_id(),
+		action_type,
+		[tower_id, prev_tower_id],
+		balances_before,
+		balances_after,
+	)
+
+
+# Announces an economy action that failed its verify
+# step and ran nothing. Does nothing when
+# capture_balances read nothing, which is the case
+# whenever no subscriber listens.
+static func emit_economy_action_rejected(
+	player: Player,
+	action_type: Type,
+	tower_id: int,
+	prev_tower_id: int,
+	balances: Array[int],
+) -> void:
+	if balances.is_empty():
+		return
+
+	SimBus.economy_action_rejected.emit(
+		player.get_id(),
+		action_type,
+		[tower_id, prev_tower_id],
+		balances,
+	)
