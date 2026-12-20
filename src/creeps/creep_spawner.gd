@@ -3,9 +3,7 @@ class_name CreepSpawner extends Node
 
 # Spawns creeps for creep waves.
 
-
 signal all_creeps_spawned
-
 
 # NOTE: the values for champion and boss are unused because
 # waves with champions use delay of the main creep size
@@ -21,7 +19,6 @@ const _creep_delay_map: Dictionary = {
 	CreepSize.enm.CHALLENGE_BOSS: [1.5, 9.0],
 }
 
-
 var _player: Player = null
 var _ground_path: WavePath = null
 var _air_path: WavePath = null
@@ -30,10 +27,10 @@ var _creep_index: int = 0
 
 @export var _timer_between_creeps: ManualTimer
 
-
 #########################
 ###       Public      ###
 #########################
+
 
 func set_player(player: Player):
 	_player = player
@@ -60,6 +57,7 @@ func start_spawning_wave(wave: Wave):
 ###      Private      ###
 #########################
 
+
 func _spawn_next_creep():
 	var creep_combination: Array[CreepSize.enm] = _current_wave.get_creep_combination()
 	var creep_size: CreepSize.enm = creep_combination[_creep_index]
@@ -71,20 +69,35 @@ func _spawn_next_creep():
 	var creep_specials: Array[int] = _current_wave.get_specials()
 	var creep_path: WavePath = _get_creep_path(creep_size)
 	var creep_scene_name: String = Wave.get_scene_name_for_creep_type(creep_size, creep_race)
-	
+
 	if !Preloads.creep_scenes.has(creep_scene_name):
 		push_error("Could not find a scene for creep size [%s] and race [%]." % [creep_size, creep_race])
+
+		if SimBus.creep_spawn_failed.has_connections():
+			SimBus.creep_spawn_failed.emit(_get_player_id(), creep_level, _creep_index, _current_wave.get_creep_count())
 
 		return
 
 	var creep_scene: PackedScene = Preloads.creep_scenes[creep_scene_name]
 	var creep: Creep = creep_scene.instantiate()
-	creep.set_properties(creep_path, _player, creep_size, creep_armor_type, creep_race, creep_health, creep_armor, creep_level)
+	creep.set_properties(
+		creep_path,
+		_player,
+		creep_size,
+		creep_armor_type,
+		creep_race,
+		creep_health,
+		creep_armor,
+		creep_level,
+	)
 
 	var first_path_point: Vector2 = Utils.get_path_point_wc3(creep_path, 0)
 	creep.set_position_wc3_2d(first_path_point)
 
 	_current_wave.add_alive_creep(creep)
+
+	if SimBus.creep_spawned.has_connections():
+		SimBus.creep_spawned.emit(_get_player_id(), creep_level, _creep_index, _current_wave.get_creep_count())
 
 	Utils.add_object_to_world(creep)
 	print_verbose("Spawned creep [%s]." % creep)
@@ -92,15 +105,15 @@ func _spawn_next_creep():
 #	NOTE: buffs must be applied after creep has been added
 #	to world
 	WaveSpecial.apply_to_creep(creep_specials, creep)
-	
+
 	_creep_index += 1
-	
+
 	var creep_count: int = _current_wave.get_creep_count()
 	var spawned_all_creeps: bool = _creep_index >= creep_count
-	
+
 	if spawned_all_creeps:
 		print_verbose("Finished spawning creeps for current wave.")
-		
+
 		all_creeps_spawned.emit()
 	else:
 #		NOTE: need to calculate delay based on the main
@@ -111,6 +124,13 @@ func _spawn_next_creep():
 		var delay_before_next_creep: float = CreepSpawner.get_creep_delay(wave_main_creep_size)
 		_timer_between_creeps.start(delay_before_next_creep)
 		print_verbose("Started creep spawn timer with delay [%f]." % delay_before_next_creep)
+
+
+func _get_player_id() -> int:
+	if _player == null:
+		return -1
+
+	return _player.get_id()
 
 
 func _get_creep_path(creep_size: CreepSize.enm) -> Path2D:
@@ -124,6 +144,7 @@ func _get_creep_path(creep_size: CreepSize.enm) -> Path2D:
 ###     Callbacks     ###
 #########################
 
+
 func _on_spawn_timer_timeout():
 	_spawn_next_creep()
 
@@ -135,6 +156,7 @@ func _on_game_lose():
 #########################
 ###       Static      ###
 #########################
+
 
 static func get_creep_health(wave: Wave, creep_size: CreepSize.enm) -> float:
 	var size_multiplier: float = CreepSize.health_multiplier_map[creep_size]
@@ -148,5 +170,5 @@ static func get_creep_delay(wave_main_creep_size: CreepSize.enm) -> float:
 	var delay_min: float = delay_range[0]
 	var delay_max: float = delay_range[1]
 	var creep_delay: float = Globals.synced_rng.randf_range(delay_min, delay_max)
-	
+
 	return creep_delay

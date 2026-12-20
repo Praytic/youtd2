@@ -32,6 +32,8 @@ func _ready() -> void:
 	SimBus.lives_changed.connect(_on_lives_changed)
 	SimBus.stash_changed.connect(_on_stash_changed)
 	SimBus.wave_started.connect(_on_wave_started)
+	SimBus.creep_spawned.connect(_on_creep_spawned)
+	SimBus.creep_spawn_failed.connect(_on_creep_spawn_failed)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -142,6 +144,16 @@ func _on_wave_income_paid(player_id: int, level: int, income_amounts: Array[int]
 func _on_stash_changed(player_id: int, tower_id: int, count: int) -> void:
 	var line_format: String = "stash_changed player_id=%d tower_id=%d count=%d"
 	_write_line(line_format % [player_id, tower_id, count])
+
+
+func _on_creep_spawned(player_id: int, level: int, creep_index: int, creep_count: int) -> void:
+	var line_format: String = "creep_spawned player_id=%d level=%d creep_index=%d creep_count=%d"
+	_write_line(line_format % [player_id, level, creep_index, creep_count])
+
+
+func _on_creep_spawn_failed(player_id: int, level: int, creep_index: int, creep_count: int) -> void:
+	var line_format: String = "creep_spawn_failed player_id=%d level=%d creep_index=%d creep_count=%d"
+	_write_line(line_format % [player_id, level, creep_index, creep_count])
 
 
 func _on_wave_started(player_id: int, level: int, source: String, dropped: bool) -> void:
