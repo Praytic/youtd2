@@ -134,9 +134,10 @@ TransformRefund(prev, new) ==
     IF Family(prev) = Family(new) THEN Cost(prev)
     ELSE (3 * Cost(prev)) \div 4
 
-ClampGold(x)  == IF x < 0 THEN 0 ELSE IF x > MaxGold THEN MaxGold ELSE x
-ClampTomes(x) == IF x < 0 THEN 0 ELSE IF x > MaxTomes THEN MaxTomes ELSE x
-ClampCap(x)   == IF x < 0 THEN 0 ELSE IF x > MaxFoodCap THEN MaxFoodCap ELSE x
+Clamp(x, hi)  == IF x < 0 THEN 0 ELSE IF x > hi THEN hi ELSE x
+ClampGold(x)  == Clamp(x, MaxGold)
+ClampTomes(x) == Clamp(x, MaxTomes)
+ClampCap(x)   == Clamp(x, MaxFoodCap)
 
 VARIABLES
     gold,        \* gold[p]: whole gold (centiunits abstracted, E2)
@@ -160,12 +161,18 @@ vars == <<gold, tomes, food, foodCap, owned, stash, elemLevel, wave,
           credits, bountyUsed, tomeCredits, tomeSink, rollsUsed,
           wisdomUsed, lives, finished>>
 
+\* A player can afford kind k when both the gold and the tome price
+\* fit the current balances (the verify shared by Build, Upgrade and
+\* Transform; what each execute then spends differs, see E3/E4).
+CanAfford(p, k) == gold[p] >= Cost(k) /\ tomes[p] >= TomeCost(k)
+
 OwnedCost(p) == Cost("A1") * owned[p]["A1"] + Cost("A2") * owned[p]["A2"]
               + Cost("B1") * owned[p]["B1"] + Cost("B2") * owned[p]["B2"]
 OwnedFood(p) == FoodCost("A1") * owned[p]["A1"] + FoodCost("A2") * owned[p]["A2"]
               + FoodCost("B1") * owned[p]["B1"] + FoodCost("B2") * owned[p]["B2"]
-OwnedCount(p) == owned[p]["A1"] + owned[p]["A2"] + owned[p]["B1"] + owned[p]["B2"]
-StashCount(p) == stash[p]["A1"] + stash[p]["A2"] + stash[p]["B1"] + stash[p]["B2"]
+KindCount(counts) == counts["A1"] + counts["A2"] + counts["B1"] + counts["B2"]
+OwnedCount(p) == KindCount(owned[p])
+StashCount(p) == KindCount(stash[p])
 
 Init ==
     /\ gold = [p \in Players |-> InitGold]
@@ -189,8 +196,7 @@ Init ==
 \* (order in code; only the clamps could observe it, and verify keeps
 \* every spend within balance, so the net effect is exact).
 Build(p, k) ==
-    /\ gold[p] >= Cost(k)
-    /\ tomes[p] >= TomeCost(k)
+    /\ CanAfford(p, k)
     /\ food[p] + FoodCost(k) <= foodCap[p]
     /\ Mode = "Random" => stash[p][k] > 0
     /\ gold' = [gold EXCEPT ![p] = gold[p] - Cost(k)]
@@ -210,8 +216,7 @@ Upgrade(p, k) ==
     /\ UpgradeOf(k) # "None"
     /\ owned[p][k] > 0
     /\ LET new == UpgradeOf(k) IN
-       /\ gold[p] >= Cost(new)
-       /\ tomes[p] >= TomeCost(new)
+       /\ CanAfford(p, new)
        /\ food[p] + FoodCost(new) - FoodCost(k) <= foodCap[p]
        /\ gold' = [gold EXCEPT ![p] =
                        ClampGold(gold[p] + Cost(k)) - Cost(new)]
@@ -240,8 +245,7 @@ Transform(p, prev, new) ==
     /\ Mode = "Random"
     /\ owned[p][prev] > 0
     /\ stash[p][new] > 0
-    /\ gold[p] >= Cost(new)
-    /\ tomes[p] >= TomeCost(new)
+    /\ CanAfford(p, new)
     /\ food[p] - FoodCost(prev) + FoodCost(new) <= foodCap[p]
     /\ gold' = [gold EXCEPT ![p] =
                     ClampGold(gold[p] + TransformRefund(prev, new))
