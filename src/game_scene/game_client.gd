@@ -286,6 +286,10 @@ func _do_tick():
 		var time_to_send_checksum: bool = _current_tick % CHECKSUM_PERIOD_TICKS == 0
 		if time_to_send_checksum:
 			var checksum: PackedByteArray = _calculate_game_state_checksum()
+
+			if SimBus.checksum_sent.has_connections():
+				SimBus.checksum_sent.emit(_current_tick, checksum.hex_encode())
+
 			_game_host.receive_timeslot_checksum.rpc_id(1, _current_tick, checksum)
 
 	_update_state()

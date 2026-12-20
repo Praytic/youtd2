@@ -23,6 +23,7 @@ func _ready() -> void:
 	SimBus.timeslots_received.connect(_on_timeslots_received)
 	SimBus.timeslots_acked.connect(_on_timeslots_acked)
 	SimBus.tick_executed.connect(_on_tick_executed)
+	SimBus.checksum_sent.connect(_on_checksum_sent)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -67,6 +68,11 @@ func _on_tick_executed(
 
 	var line_format: String = "tick_executed tick=%d action_count=%d actions=%s paused=%s"
 	_write_line(line_format % [tick, action_count, ",".join(action_list), str(paused)])
+
+
+func _on_checksum_sent(tick: int, checksum_hex: String) -> void:
+	var line_format: String = "checksum_sent tick=%d checksum=%s"
+	_write_line(line_format % [tick, checksum_hex])
 
 
 func _format_batch_line(event_name: String, tick: int, player_id: int, batch_ticks: Array[int]) -> String:
