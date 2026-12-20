@@ -4,16 +4,13 @@ class_name Team extends Node
 # simply has a team. In multiplayer it can be 1-2 players
 # per team.
 
-
 signal started_first_wave()
 signal game_lose()
 signal game_win()
 signal level_changed()
 
-
 const PORTAL_DAMAGE_SFX_COOLDOWN: float = 0.5
 const START_WAVE_ACTION_COOLDOWN: float = 2.0
-
 
 var _id: int = -1
 var _lives: float = 100
@@ -27,10 +24,10 @@ var _allow_shared_build_space: bool = false
 @export var _portal_damage_sound_cooldown_timer: Timer
 @export var _start_wave_action_cooldown_timer: ManualTimer
 
-
 #########################
 ###       Public      ###
 #########################
+
 
 func get_players() -> Array[Player]:
 	return _player_list
@@ -79,14 +76,16 @@ func add_player(player: Player):
 	player.wave_spawned.connect(_on_player_wave_spawned)
 	player.wave_finished.connect(_on_player_wave_finished)
 
+
 func remove_player(player: Player):
 	var found_player_index = -1
 	for i in _player_list.size():
 		if _player_list[i].get_id() == player.get_id():
 			found_player_index = i
 
-	if (found_player_index != -1):
+	if found_player_index != -1:
 		_player_list.remove_at(found_player_index)
+
 
 func get_id() -> int:
 	return _id
@@ -104,6 +103,7 @@ func get_lives_string() -> String:
 
 
 func modify_lives(amount: float):
+	var lives_before: float = _lives
 	_lives = max(0.0, _lives + amount)
 
 	if Config.unlimited_portal_lives() && _lives == 0:
@@ -113,6 +113,9 @@ func modify_lives(amount: float):
 
 	if out_of_lives && !_finished_the_game:
 		_do_game_lose()
+
+	if SimBus.lives_changed.has_connections():
+		SimBus.lives_changed.emit(amount, lives_before, _lives, _finished_the_game)
 
 
 # Current level is the level of the last started wave.
@@ -139,10 +142,10 @@ func set_autospawn_time(time: float):
 
 func play_portal_damage_sfx():
 	var portal_damage_sfx_on_cooldown: bool = !_portal_damage_sound_cooldown_timer.is_stopped()
-	
+
 	if portal_damage_sfx_on_cooldown:
 		return
-	
+
 	SFX.play_sfx_for_team(self, SfxPaths.HUMAN_DEATH_EXPLODE)
 
 	_portal_damage_sound_cooldown_timer.start(PORTAL_DAMAGE_SFX_COOLDOWN)
@@ -168,8 +171,8 @@ func convert_local_player_score_to_exp():
 	var new_upgrade_count: int = Utils.get_wisdom_upgrade_count_for_player_level(new_player_level)
 	var gained_new_wisdom_upgrade_slot: bool = new_upgrade_count > old_upgrade_count
 
-	var exp_gain_message: String = tr("MESSAGE_GAINED_EXPERIENCE").format({EXP_GAIN = exp_gain})
-	var level_up_message: String = tr("MESSAGE_PLAYER_LEVEL_UP").format({LEVEL = new_player_level})
+	var exp_gain_message: String = tr("MESSAGE_GAINED_EXPERIENCE").format({ EXP_GAIN = exp_gain })
+	var level_up_message: String = tr("MESSAGE_PLAYER_LEVEL_UP").format({ LEVEL = new_player_level })
 	var wisdom_message: String = tr("MESSAGE_NEW_WISDOM_UPGRADE")
 
 	var title_screen_notification: String = ""
@@ -193,13 +196,13 @@ func convert_local_player_score_to_exp():
 		title_screen_notification += wisdom_message
 
 	if !title_screen_notification.is_empty():
-		title_screen_notification = tr("NOTIFICATION_AFTER_GAME") + "\n" +title_screen_notification
+		title_screen_notification = tr("NOTIFICATION_AFTER_GAME") + "\n" + title_screen_notification
 		Globals.add_title_screen_notification(title_screen_notification)
 
 
 func get_start_wave_action_is_on_cooldown() -> bool:
 	var is_on_cooldown: bool = !_start_wave_action_cooldown_timer.is_stopped()
-	
+
 	return is_on_cooldown
 
 
@@ -215,12 +218,13 @@ func get_allow_shared_build_space() -> bool:
 ###      Private      ###
 #########################
 
+
 func _start_wave():
 	_next_wave_timer.stop()
-	
+
 	for player in _player_list:
 		player.start_wave(_level)
-	
+
 	SFX.play_sfx_for_team(self, SfxPaths.START_WAVE)
 
 # 	NOTE: "start wave action cooldown" is a cooldown for
@@ -235,10 +239,10 @@ func _start_wave():
 
 func _do_game_win():
 	var game_is_neverending: bool = Globals.game_is_neverending()
-	
+
 	if !game_is_neverending:
 		_finished_the_game = true
-	
+
 	var game_win_message: String
 	if game_is_neverending:
 		game_win_message = tr("MESSAGE_GAME_WIN_NEVERENDING")
@@ -301,7 +305,7 @@ func _do_game_lose():
 
 # This function starts the timer only if it's not already
 # running or if new duration is shorter
-# 
+#
 # NOTE: it's possible for timer to already be running if the
 # difficulty is extreme and the timer has been started
 # automatically. In such cases, start timer only if new
@@ -346,6 +350,7 @@ func _get_bonus_wave_autospawn_time(level: int) -> float:
 #########################
 ###     Callbacks     ###
 #########################
+
 
 func _on_next_wave_timer_timeout():
 	start_next_wave()
@@ -406,9 +411,11 @@ func _on_player_wave_finished(level: int):
 	if finished_current_level && need_to_start_next_wave_timer && can_start_next_wave_timer:
 		_start_timer_before_next_wave(Constants.TIME_BETWEEN_WAVES)
 
+
 #########################
 ###       Static      ###
 #########################
+
 
 static func make(id: int) -> Team:
 	var team: Team = Preloads.team_scene.instantiate()
