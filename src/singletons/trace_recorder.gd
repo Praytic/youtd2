@@ -28,6 +28,7 @@ func _ready() -> void:
 	SimBus.economy_action_executed.connect(_on_economy_action_executed)
 	SimBus.economy_action_rejected.connect(_on_economy_action_rejected)
 	SimBus.balance_clamped.connect(_on_balance_clamped)
+	SimBus.wave_income_paid.connect(_on_wave_income_paid)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -128,6 +129,11 @@ func _on_economy_action_rejected(
 func _on_balance_clamped(player_id: int, balance: String, requested: int, clamped: int) -> void:
 	var line_format: String = "balance_clamped player_id=%d balance=%s requested=%d clamped=%d"
 	_write_line(line_format % [player_id, balance, requested, clamped])
+
+
+func _on_wave_income_paid(player_id: int, level: int, income_amounts: Array[int], gold_centi: Array[int]) -> void:
+	var line_format: String = "wave_income_paid player_id=%d level=%d upkeep=%d interest=%d gold_centi=%d->%d"
+	_write_line(line_format % [player_id, level, income_amounts[0], income_amounts[1], gold_centi[0], gold_centi[1]])
 
 
 func _format_batch_line(event_name: String, tick: int, player_id: int, batch_ticks: Array[int]) -> String:
