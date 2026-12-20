@@ -65,6 +65,13 @@ signal timeslots_acked(tick: int, player_id: int, acked_ticks: Array[int])
 # client builds both arrays only when a subscriber
 # listens.
 signal tick_executed(tick: int, action_count: int, player_ids: Array[int], action_types: Array[int], paused: bool)
+# Client sent its game state checksum for this tick
+# to the host, for desync detection. checksum_hex is
+# the MD5 checksum as a hex string. No spec action
+# covers this yet; the event validates DesyncInv
+# against reality. The client builds the hex string
+# only when a subscriber listens.
+signal checksum_sent(tick: int, checksum_hex: String)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
