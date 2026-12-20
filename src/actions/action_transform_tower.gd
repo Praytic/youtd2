@@ -20,7 +20,7 @@ static func verify(player: Player, prev_tower: Tower, new_tower_id: int) -> bool
 	var player_match: bool = prev_tower.get_player() == player
 	if !player_match:
 		Utils.add_ui_error(player, Utils.tr("MESSAGE_DONT_OWN_TOWER"))
-		
+
 		return false
 
 	var tower_stash: TowerStash = player.get_tower_stash()

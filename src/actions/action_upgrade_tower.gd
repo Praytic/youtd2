@@ -4,7 +4,7 @@ class_name ActionUpgradeTower
 static func make(tower_uid: int) -> Action:
 	var action: Action = Action.new({
 		Action.Field.TYPE: Action.Type.UPGRADE_TOWER,
-		Action.Field.UID: tower_uid
+		Action.Field.UID: tower_uid,
 		})
 
 	return action
@@ -19,7 +19,7 @@ static func verify(player: Player, prev_tower: Tower) -> bool:
 	var player_match: bool = prev_tower.get_player() == player
 	if !player_match:
 		Utils.add_ui_error(player, Utils.tr("MESSAGE_DONT_OWN_TOWER"))
-		
+
 		return false
 
 	var prev_tower_id: int = prev_tower.get_id()
@@ -72,5 +72,9 @@ static func execute(action: Dictionary, player: Player, select_unit: SelectUnit)
 	player.add_gold(refund_for_prev_tier)
 	player.spend_gold(upgrade_cost)
 
-	var effect: int = Effect.create_simple_at_unit_attached("res://src/effects/upgrade_tower.tscn", upgrade_tower, Unit.BodyPart.ORIGIN)
+	var effect: int = Effect.create_simple_at_unit_attached(
+		"res://src/effects/upgrade_tower.tscn",
+		upgrade_tower,
+		Unit.BodyPart.ORIGIN,
+	)
 	Effect.set_z_index(effect, -1)
