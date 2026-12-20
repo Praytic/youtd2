@@ -49,8 +49,19 @@ static func execute(action: Dictionary, player: Player, select_unit: SelectUnit)
 	var preceding_tower_node: Node = GroupManager.get_by_uid("towers", preceding_tower_uid)
 	var preceding_tower: Tower = preceding_tower_node as Tower
 
+	var prev_tower_id: int = preceding_tower.get_id() if preceding_tower != null else -1
+	var new_tower_id: int = TowerProperties.get_upgrade_id_for_tower(prev_tower_id) if preceding_tower != null else -1
+	var balances_before: Array[int] = Action.capture_balances(player)
+
 	var verify_ok: bool = ActionUpgradeTower.verify(player, preceding_tower)
 	if !verify_ok:
+		Action.emit_economy_action_rejected(
+			player,
+			Action.Type.UPGRADE_TOWER,
+			new_tower_id,
+			prev_tower_id,
+			balances_before,
+		)
 		return
 
 # 	NOTE: order is important here. Need to set position
@@ -78,3 +89,11 @@ static func execute(action: Dictionary, player: Player, select_unit: SelectUnit)
 		Unit.BodyPart.ORIGIN,
 	)
 	Effect.set_z_index(effect, -1)
+
+	Action.emit_economy_action_executed(
+		player,
+		Action.Type.UPGRADE_TOWER,
+		new_tower_id,
+		prev_tower_id,
+		balances_before,
+	)

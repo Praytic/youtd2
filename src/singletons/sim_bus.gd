@@ -80,6 +80,33 @@ signal checksum_sent(tick: int, checksum_hex: String)
 # host builds the array only when a subscriber
 # listens.
 signal host_state_changed(tick: int, host_state: int, lagging_player_ids: Array[int])
+# An economy action passed its verify step and ran:
+# a tower build, upgrade, sell or transform, or an
+# element research. action_type is the Action.Type
+# value. tower_ids holds the tower the action
+# creates or sells first and the tower it replaces
+# second, -1 where an action has no such tower.
+# balances_before and balances_after hold the player
+# gold in centiunits, tomes and food, in that order,
+# from before and after the action ran. Producers
+# read the balances only when a subscriber listens.
+signal economy_action_executed(
+	player_id: int,
+	action_type: int,
+	tower_ids: Array[int],
+	balances_before: Array[int],
+	balances_after: Array[int],
+)
+# An economy action failed its verify step and ran
+# nothing, so the player balances are unchanged. The
+# fields match economy_action_executed, with the one
+# balance set the player still holds.
+signal economy_action_rejected(
+	player_id: int,
+	action_type: int,
+	tower_ids: Array[int],
+	balances: Array[int],
+)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 

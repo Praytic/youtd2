@@ -25,6 +25,8 @@ func _ready() -> void:
 	SimBus.tick_executed.connect(_on_tick_executed)
 	SimBus.checksum_sent.connect(_on_checksum_sent)
 	SimBus.host_state_changed.connect(_on_host_state_changed)
+	SimBus.economy_action_executed.connect(_on_economy_action_executed)
+	SimBus.economy_action_rejected.connect(_on_economy_action_rejected)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -84,6 +86,42 @@ func _on_host_state_changed(tick: int, host_state: int, lagging_player_ids: Arra
 
 	var line_format: String = "host_state_changed tick=%d host_state=%d lagging_count=%d lagging_player_ids=%s"
 	_write_line(line_format % [tick, host_state, lagging_player_ids.size(), ",".join(id_list)])
+
+
+func _on_economy_action_executed(
+	player_id: int,
+	action_type: int,
+	tower_ids: Array[int],
+	balances_before: Array[int],
+	balances_after: Array[int],
+) -> void:
+	var line_format: String = "economy_action_executed player_id=%d action_type=%d tower_id=%d prev_tower_id=%d "
+	line_format += "gold_centi=%d->%d tomes=%d->%d food=%d->%d"
+	var line_values: Array = [
+		player_id,
+		action_type,
+		tower_ids[0],
+		tower_ids[1],
+		balances_before[0],
+		balances_after[0],
+		balances_before[1],
+		balances_after[1],
+		balances_before[2],
+		balances_after[2],
+	]
+	_write_line(line_format % line_values)
+
+
+func _on_economy_action_rejected(
+	player_id: int,
+	action_type: int,
+	tower_ids: Array[int],
+	balances: Array[int],
+) -> void:
+	var line_format: String = "economy_action_rejected player_id=%d action_type=%d tower_id=%d prev_tower_id=%d "
+	line_format += "gold_centi=%d tomes=%d food=%d"
+	var line_values: Array = [player_id, action_type, tower_ids[0], tower_ids[1], balances[0], balances[1], balances[2]]
+	_write_line(line_format % line_values)
 
 
 func _format_batch_line(event_name: String, tick: int, player_id: int, batch_ticks: Array[int]) -> String:

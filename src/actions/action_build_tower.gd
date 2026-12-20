@@ -14,10 +14,12 @@ static func make(tower_id_arg: int, position_arg: Vector2) -> Action:
 static func execute(action: Dictionary, player: Player, build_space: BuildSpace):
 	var tower_id: int = action[Action.Field.TOWER_ID]
 	var mouse_pos: Vector2 = action[Action.Field.POSITION]
+	var balances_before: Array[int] = Action.capture_balances(player)
 
 	var verify_ok: bool = ActionBuildTower.verify(player, build_space, tower_id, mouse_pos)
 
 	if !verify_ok:
+		Action.emit_economy_action_rejected(player, Action.Type.BUILD_TOWER, tower_id, -1, balances_before)
 		return
 
 	player.add_food_for_tower(tower_id)
@@ -58,6 +60,8 @@ static func execute(action: Dictionary, player: Player, build_space: BuildSpace)
 	Effect.set_z_index(effect, Effect.Z_INDEX_BELOW_TOWERS)
 
 	EventBus.built_a_tower.emit()
+
+	Action.emit_economy_action_executed(player, Action.Type.BUILD_TOWER, tower_id, -1, balances_before)
 
 
 static func verify(player: Player, build_space: BuildSpace, tower_id: int, mouse_pos: Vector2) -> bool:

@@ -31,8 +31,12 @@ static func execute(action: Dictionary, player: Player, build_space: BuildSpace)
 	var tower_node: Node = GroupManager.get_by_uid("towers", tower_uid)
 	var tower: Tower = tower_node as Tower
 
+	var sold_tower_id: int = tower.get_id() if tower != null else -1
+	var balances_before: Array[int] = Action.capture_balances(player)
+
 	var verify_ok: bool = ActionSellTower.verify(player, tower)
 	if !verify_ok:
+		Action.emit_economy_action_rejected(player, Action.Type.SELL_TOWER, sold_tower_id, -1, balances_before)
 		return
 
 # 	Return tower items to item stash
@@ -50,3 +54,5 @@ static func execute(action: Dictionary, player: Player, build_space: BuildSpace)
 	build_space.set_occupied_by_tower(tower, false)
 
 	tower.remove_from_game()
+
+	Action.emit_economy_action_executed(player, Action.Type.SELL_TOWER, sold_tower_id, -1, balances_before)

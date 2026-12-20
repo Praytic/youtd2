@@ -58,8 +58,18 @@ static func execute(action: Dictionary, player: Player):
 	var prev_tower_node: Node = GroupManager.get_by_uid("towers", prev_tower_uid)
 	var prev_tower: Tower = prev_tower_node as Tower
 
+	var prev_tower_id: int = prev_tower.get_id() if prev_tower != null else -1
+	var balances_before: Array[int] = Action.capture_balances(player)
+
 	var verify_ok: bool = ActionTransformTower.verify(player, prev_tower, new_tower_id)
 	if !verify_ok:
+		Action.emit_economy_action_rejected(
+			player,
+			Action.Type.TRANSFORM_TOWER,
+			new_tower_id,
+			prev_tower_id,
+			balances_before,
+		)
 		return
 
 	player.remove_food_for_tower(prev_tower.get_id())
@@ -89,6 +99,14 @@ static func execute(action: Dictionary, player: Player):
 
 	var tower_stash: TowerStash = player.get_tower_stash()
 	tower_stash.spend_tower(new_tower_id)
+
+	Action.emit_economy_action_executed(
+		player,
+		Action.Type.TRANSFORM_TOWER,
+		new_tower_id,
+		prev_tower_id,
+		balances_before,
+	)
 
 
 # This is the value refunded when a tower is transformed
