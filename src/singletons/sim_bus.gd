@@ -56,6 +56,15 @@ signal timeslots_received(tick: int, player_id: int, batch_ticks: Array[int])
 # list until a new batch replaces it. The host
 # builds the array only when a subscriber listens.
 signal timeslots_acked(tick: int, player_id: int, acked_ticks: Array[int])
+# Client executed one sealed timeslot at a turn tick:
+# every action in the slot ran, in slot order.
+# player_ids and action_types run parallel to the
+# executed actions, so one index names one action.
+# paused is the client pause flag after the slot ran,
+# because a chat action in the slot can change it. The
+# client builds both arrays only when a subscriber
+# listens.
+signal tick_executed(tick: int, action_count: int, player_ids: Array[int], action_types: Array[int], paused: bool)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
