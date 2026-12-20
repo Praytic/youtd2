@@ -34,6 +34,7 @@ func _ready() -> void:
 	SimBus.wave_started.connect(_on_wave_started)
 	SimBus.creep_spawned.connect(_on_creep_spawned)
 	SimBus.creep_spawn_failed.connect(_on_creep_spawn_failed)
+	SimBus.creep_removed.connect(_on_creep_removed)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -154,6 +155,11 @@ func _on_creep_spawned(player_id: int, level: int, creep_index: int, creep_count
 func _on_creep_spawn_failed(player_id: int, level: int, creep_index: int, creep_count: int) -> void:
 	var line_format: String = "creep_spawn_failed player_id=%d level=%d creep_index=%d creep_count=%d"
 	_write_line(line_format % [player_id, level, creep_index, creep_count])
+
+
+func _on_creep_removed(level: int, alive_count: int, wave_state: int) -> void:
+	var line_format: String = "creep_removed level=%d alive_count=%d wave_state=%d"
+	_write_line(line_format % [level, alive_count, wave_state])
 
 
 func _on_wave_started(player_id: int, level: int, source: String, dropped: bool) -> void:
