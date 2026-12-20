@@ -87,6 +87,9 @@ func _on_creep_tree_exited(creep: Creep):
 		state = Wave.State.FINISHED
 		finished.emit()
 
+	if SimBus.creep_removed.has_connections():
+		SimBus.creep_removed.emit(_level, _alive_creep_list.size(), int(state))
+
 
 #########################
 ### Setters / Getters ###

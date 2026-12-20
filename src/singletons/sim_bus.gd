@@ -168,6 +168,15 @@ signal creep_spawned(player_id: int, level: int, creep_index: int, creep_count: 
 # creep_index and creep_count match creep_spawned.
 # Maps to the Waves spec SpawnCreep stall, W2.
 signal creep_spawn_failed(player_id: int, level: int, creep_index: int, creep_count: int)
+# A creep left a wave alive list because its tree
+# exited: it was killed, leaked, or removed.
+# alive_count is the wave alive count after the
+# removal and wave_state is the Wave.State value
+# after the removal, so the removal that finishes
+# the wave reads the finished state. Maps to the
+# Waves spec RemoveCreep action for registered
+# creeps and to the wave finish it can cause.
+signal creep_removed(level: int, alive_count: int, wave_state: int)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
