@@ -126,6 +126,16 @@ signal balance_clamped(player_id: int, balance: String, requested: int, clamped:
 # arrays keep the payload constant in space and the
 # recorder handler within the parameter budget.
 signal wave_income_paid(player_id: int, level: int, income_amounts: Array[int], gold_centi: Array[int])
+# Team lives changed by an amount: a creep leak, a
+# lives grant, or the lives part of a wisdom upgrade.
+# lives_before and lives_after are the team lives
+# around the change, clamped at zero, and finished is
+# the team finished flag after the change, so a leak
+# that ends the game reads finished true. Maps to the
+# Waves Leak and GrantLives actions and the Economy
+# Wisdom lives part. The emission is guarded, so
+# zero subscribers cost one float copy and one check.
+signal lives_changed(amount: float, lives_before: float, lives_after: float, finished: bool)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 

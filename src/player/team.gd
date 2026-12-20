@@ -103,6 +103,7 @@ func get_lives_string() -> String:
 
 
 func modify_lives(amount: float):
+	var lives_before: float = _lives
 	_lives = max(0.0, _lives + amount)
 
 	if Config.unlimited_portal_lives() && _lives == 0:
@@ -112,6 +113,9 @@ func modify_lives(amount: float):
 
 	if out_of_lives && !_finished_the_game:
 		_do_game_lose()
+
+	if SimBus.lives_changed.has_connections():
+		SimBus.lives_changed.emit(amount, lives_before, _lives, _finished_the_game)
 
 
 # Current level is the level of the last started wave.
