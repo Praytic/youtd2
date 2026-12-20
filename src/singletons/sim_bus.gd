@@ -72,6 +72,14 @@ signal tick_executed(tick: int, action_count: int, player_ids: Array[int], actio
 # against reality. The client builds the hex string
 # only when a subscriber listens.
 signal checksum_sent(tick: int, checksum_hex: String)
+# Host changed between running and waiting for
+# lagging players. host_state is the new
+# GameHost.HostState value. lagging_player_ids are
+# the players the host considers lagging in the new
+# state, empty when the host resumes running. The
+# host builds the array only when a subscriber
+# listens.
+signal host_state_changed(tick: int, host_state: int, lagging_player_ids: Array[int])
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
