@@ -1,7 +1,6 @@
 class_name Wave
 extends Node
 
-
 enum State {
 	PENDING,
 	SPAWNING,
@@ -11,14 +10,12 @@ enum State {
 
 signal finished()
 
-
 const _size_chances: Dictionary = {
 	CreepSize.enm.MASS: 15,
 	CreepSize.enm.NORMAL: 50,
 	CreepSize.enm.AIR: 15,
 	CreepSize.enm.BOSS: 20,
 }
-
 const _champion_count_chances: Dictionary = {
 	CreepSize.enm.MASS: {
 		0: 70,
@@ -38,7 +35,6 @@ const _champion_count_chances: Dictionary = {
 	},
 }
 
-
 var _alive_creep_list: Array[Creep] = []
 var _level: int
 var _race: CreepCategory.enm
@@ -50,10 +46,10 @@ var _base_armor: float = 0.0
 var _creep_combination: Array[CreepSize.enm]
 var _creep_size: CreepSize.enm
 
-
 #########################
 ### Code starts here  ###
 #########################
+
 
 func _init(level: int, difficulty: int):
 	_level = level
@@ -82,6 +78,7 @@ func _ready():
 #########################
 ###     Callbacks     ###
 #########################
+
 
 func _on_creep_tree_exited(creep: Creep):
 	_alive_creep_list.erase(creep)
@@ -190,7 +187,7 @@ func get_creep_sizes() -> Array[CreepSize.enm]:
 	for creep_size in creep_combination:
 		if !result.has(creep_size):
 			result.append(creep_size)
-	
+
 	return result
 
 
@@ -212,8 +209,8 @@ func add_alive_creep(creep: Creep):
 	creep.tree_exited.connect(_on_creep_tree_exited.bind(creep))
 
 
-# Calculates base HP for a Creep based on 
-# the wave level 
+# Calculates base HP for a Creep based on
+# the wave level
 static func _calculate_base_hp(level: int, difficulty: Difficulty.enm, armor_type: ArmorType.enm) -> float:
 	var a: float
 	var b: float
@@ -272,7 +269,7 @@ static func _calculate_base_hp(level: int, difficulty: Difficulty.enm, armor_typ
 #	health formula. Search for "(.9-" strings to find it in
 #	multiple locations.
 	var extra_hp_multiplier: float = (0.9 - (level * 0.002))
-	
+
 #	NOTE: this formula gradually reverses the direction of
 #	extra_hp_multiplier from decreasing to increasing and
 #	finally to exponential
