@@ -54,11 +54,11 @@ func get_next_wave_timer() -> ManualTimer:
 
 
 func start_first_wave():
-	_start_wave()
+	_start_wave("first")
 	started_first_wave.emit()
 
 
-func start_next_wave():
+func start_next_wave(source: String = "manual"):
 	var reached_last_wave: bool = _level == Globals.get_wave_count()
 	var game_is_neverending: bool = Globals.game_is_neverending()
 
@@ -67,7 +67,7 @@ func start_next_wave():
 
 	_level += 1
 	level_changed.emit()
-	_start_wave()
+	_start_wave(source)
 
 
 func add_player(player: Player):
@@ -219,11 +219,11 @@ func get_allow_shared_build_space() -> bool:
 #########################
 
 
-func _start_wave():
+func _start_wave(source: String):
 	_next_wave_timer.stop()
 
 	for player in _player_list:
-		player.start_wave(_level)
+		player.start_wave(_level, source)
 
 	SFX.play_sfx_for_team(self, SfxPaths.START_WAVE)
 
@@ -353,7 +353,7 @@ func _get_bonus_wave_autospawn_time(level: int) -> float:
 
 
 func _on_next_wave_timer_timeout():
-	start_next_wave()
+	start_next_wave("timer")
 
 
 func _on_player_wave_spawned(level: int):
