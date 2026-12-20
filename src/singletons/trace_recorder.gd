@@ -19,6 +19,8 @@ func _ready() -> void:
 	SimBus.action_appended.connect(_on_action_appended)
 	SimBus.action_dropped.connect(_on_action_dropped)
 	SimBus.timeslot_sealed.connect(_on_timeslot_sealed)
+	SimBus.timeslots_delivered.connect(_on_timeslots_delivered)
+	SimBus.timeslots_received.connect(_on_timeslots_received)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -39,6 +41,24 @@ func _on_timeslot_sealed(tick: int, action_count: int, player_ids: Array[int], a
 
 	var line_format: String = "timeslot_sealed tick=%d action_count=%d actions=%s"
 	_write_line(line_format % [tick, action_count, ",".join(action_list)])
+
+
+func _on_timeslots_delivered(tick: int, player_id: int, batch_ticks: Array[int]) -> void:
+	_write_line(_format_batch_line("timeslots_delivered", tick, player_id, batch_ticks))
+
+
+func _on_timeslots_received(tick: int, player_id: int, batch_ticks: Array[int]) -> void:
+	_write_line(_format_batch_line("timeslots_received", tick, player_id, batch_ticks))
+
+
+func _format_batch_line(event_name: String, tick: int, player_id: int, batch_ticks: Array[int]) -> String:
+	var tick_list: PackedStringArray = []
+
+	for batch_tick in batch_ticks:
+		tick_list.append(str(batch_tick))
+
+	var line_format: String = "%s tick=%d player_id=%d batch_count=%d batch_ticks=%s"
+	return line_format % [event_name, tick, player_id, batch_ticks.size(), ",".join(tick_list)]
 
 
 func _write_line(line: String) -> void:
