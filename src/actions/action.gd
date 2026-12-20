@@ -4,13 +4,12 @@ class_name Action
 # Wraps Dictionary which needs to be passed through RPC.
 # Need to pass Dictionaries through RPC because Godot RPC
 # doesn't support passing custom classes.
-# 
+#
 # Parameters -> Action:
 #     var action: Action = ActionFoo.make(bar, baz)
 #
 # Action -> Dictionary:
 #     var serialized_action: Dictionary = action.serialize()
-
 
 enum Field {
 	TYPE,
@@ -30,7 +29,6 @@ enum Field {
 	ELEMENT,
 	WISDOM_UPGRADES,
 }
-
 enum Type {
 	NONE,
 	IDLE,
@@ -59,13 +57,12 @@ enum Type {
 	SORT_ITEM_STASH,
 }
 
-
 var _data: Dictionary
-
 
 #########################
 ###     Built-in      ###
 #########################
+
 
 func _init(data: Dictionary):
 	_data = data
@@ -74,6 +71,7 @@ func _init(data: Dictionary):
 #########################
 ###       Public      ###
 #########################
+
 
 func serialize() -> Dictionary:
 	return _data
