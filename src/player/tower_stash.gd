@@ -6,17 +6,15 @@ class_name TowerStash extends Node
 # selects build mode, then tower stash will fill up with all
 # towers and won't change after that.
 
-
 signal changed()
-
 
 # Map of [tower_id -> available count]
 var _tower_map: Dictionary = {}
 
-
 #########################
 ###       Public      ###
 #########################
+
 
 func get_towers() -> Dictionary:
 	return _tower_map
@@ -67,6 +65,7 @@ func has_tower(tower: int) -> bool:
 #########################
 ###     Callbacks     ###
 #########################
+
 
 func add_all_towers():
 	var first_tier_towers: Array = TowerProperties.get_tower_id_list_by_filter(TowerProperties.CsvProperty.TIER, str(1))
