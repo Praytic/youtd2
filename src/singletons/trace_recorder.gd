@@ -24,6 +24,7 @@ func _ready() -> void:
 	SimBus.timeslots_acked.connect(_on_timeslots_acked)
 	SimBus.tick_executed.connect(_on_tick_executed)
 	SimBus.checksum_sent.connect(_on_checksum_sent)
+	SimBus.host_state_changed.connect(_on_host_state_changed)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -73,6 +74,16 @@ func _on_tick_executed(
 func _on_checksum_sent(tick: int, checksum_hex: String) -> void:
 	var line_format: String = "checksum_sent tick=%d checksum=%s"
 	_write_line(line_format % [tick, checksum_hex])
+
+
+func _on_host_state_changed(tick: int, host_state: int, lagging_player_ids: Array[int]) -> void:
+	var id_list: PackedStringArray = []
+
+	for lagging_player_id in lagging_player_ids:
+		id_list.append(str(lagging_player_id))
+
+	var line_format: String = "host_state_changed tick=%d host_state=%d lagging_count=%d lagging_player_ids=%s"
+	_write_line(line_format % [tick, host_state, lagging_player_ids.size(), ",".join(id_list)])
 
 
 func _format_batch_line(event_name: String, tick: int, player_id: int, batch_ticks: Array[int]) -> String:

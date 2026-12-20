@@ -242,6 +242,14 @@ func _update_state_running():
 	if players_are_lagging:
 		_state = HostState.WAITING_FOR_LAGGING_PLAYERS
 
+		if SimBus.host_state_changed.has_connections():
+			var lagging_player_ids: Array[int] = []
+
+			for lagging_player in lagging_player_list:
+				lagging_player_ids.append(lagging_player.get_id())
+
+			SimBus.host_state_changed.emit(_current_tick, int(_state), lagging_player_ids)
+
 		var lagging_player_name_list: Array = _get_player_name_list(lagging_player_list)
 
 		_game_client.set_lagging_players.rpc(lagging_player_name_list)
@@ -766,6 +774,10 @@ func _on_alive_check_timer_timeout():
 			_game_client.receive_alive_check.rpc_id(peer_id)
 	else:
 		_state = HostState.RUNNING
+
+		if SimBus.host_state_changed.has_connections():
+			var lagging_player_ids: Array[int] = []
+			SimBus.host_state_changed.emit(_current_tick, int(_state), lagging_player_ids)
 
 	var lagging_player_name_list: Array[String] = _get_player_name_list(lagging_players)
 	_game_client.set_lagging_players.rpc(lagging_player_name_list)
