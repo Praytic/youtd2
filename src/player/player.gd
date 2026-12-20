@@ -190,8 +190,13 @@ func generate_waves():
 	generated_waves.emit()
 
 
-func start_wave(level: int):
-	if _is_dropped:
+func start_wave(level: int, source: String = "manual"):
+	var dropped: bool = _is_dropped
+
+	if SimBus.wave_started.has_connections():
+		SimBus.wave_started.emit(get_id(), level, source, dropped)
+
+	if dropped:
 		return
 	_wave_spawner.start_wave(level)
 

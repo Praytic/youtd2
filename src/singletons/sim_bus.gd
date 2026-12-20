@@ -145,6 +145,15 @@ signal lives_changed(amount: float, lives_before: float, lives_after: float, fin
 # stash reads its owner id only when a subscriber
 # listens.
 signal stash_changed(player_id: int, tower_id: int, count: int)
+# A wave start reached one player: the team started
+# a wave at this level and handed it to this player.
+# source names how the start was triggered: "first"
+# for the first wave, "manual" for a player action,
+# "timer" for the autospawn timer. dropped is true
+# when the player has dropped, so the wave spawner
+# never sees the start. Maps to the Waves spec
+# StartFirstWave and StartNextWave actions.
+signal wave_started(player_id: int, level: int, source: String, dropped: bool)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
