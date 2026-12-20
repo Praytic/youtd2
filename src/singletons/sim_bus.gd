@@ -136,6 +136,15 @@ signal wave_income_paid(player_id: int, level: int, income_amounts: Array[int], 
 # Wisdom lives part. The emission is guarded, so
 # zero subscribers cost one float copy and one check.
 signal lives_changed(amount: float, lives_before: float, lives_after: float, finished: bool)
+# A player's tower stash count for one tower changed:
+# a tower was added by a roll or spent by a build or
+# a transform. count is the available count after the
+# change, so a spend that spends the last tower reads
+# count 0. Maps to the stash part of the Economy spec
+# Build and Transform actions and to RollTower. The
+# stash reads its owner id only when a subscriber
+# listens.
+signal stash_changed(player_id: int, tower_id: int, count: int)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
