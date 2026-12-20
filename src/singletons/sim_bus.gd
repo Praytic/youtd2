@@ -107,6 +107,14 @@ signal economy_action_rejected(
 	tower_ids: Array[int],
 	balances: Array[int],
 )
+# A player balance setter clamped the requested
+# value, so the difference between requested and
+# clamped is destroyed. balance names the setter:
+# "gold_centi" for gold in centiunits, "tomes" for
+# knowledge tomes. No spec action covers this yet;
+# the event validates the E1 clamp accounting in
+# the Economy spec against reality.
+signal balance_clamped(player_id: int, balance: String, requested: int, clamped: int)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 

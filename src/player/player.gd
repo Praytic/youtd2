@@ -723,9 +723,15 @@ func emit_game_lose_signal():
 func _set_gold_centi(value_centi: int):
 	_gold_centi = clampi(value_centi, 0, MAX_GOLD * 100)
 
+	if _gold_centi != value_centi && SimBus.balance_clamped.has_connections():
+		SimBus.balance_clamped.emit(_id, "gold_centi", value_centi, _gold_centi)
+
 
 func _set_tomes(value):
 	_tomes = clampi(value, 0, MAX_KNOWLEDGE_TOMES)
+
+	if _tomes != value && SimBus.balance_clamped.has_connections():
+		SimBus.balance_clamped.emit(_id, "tomes", value, _tomes)
 
 
 func _add_message_about_rolled_towers(rolled_towers: Array[int]):
