@@ -273,6 +273,16 @@ func _do_tick():
 		for action in timeslot:
 			_execute_action(action)
 
+		if SimBus.tick_executed.has_connections():
+			var player_ids: Array[int] = []
+			var action_types: Array[int] = []
+
+			for action in timeslot:
+				player_ids.append(int(action.get(Action.Field.PLAYER_ID, -1)))
+				action_types.append(int(action.get(Action.Field.TYPE, -1)))
+
+			SimBus.tick_executed.emit(_current_tick, timeslot.size(), player_ids, action_types, _paused_by_host)
+
 		var time_to_send_checksum: bool = _current_tick % CHECKSUM_PERIOD_TICKS == 0
 		if time_to_send_checksum:
 			var checksum: PackedByteArray = _calculate_game_state_checksum()
