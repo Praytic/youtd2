@@ -154,6 +154,20 @@ signal stash_changed(player_id: int, tower_id: int, count: int)
 # never sees the start. Maps to the Waves spec
 # StartFirstWave and StartNextWave actions.
 signal wave_started(player_id: int, level: int, source: String, dropped: bool)
+# A creep spawned for one player's wave and joined
+# the wave alive list. creep_index is the index of
+# this creep in the wave combination and creep_count
+# is the total creep count for the wave, so the last
+# creep reads index creep_count - 1. Maps to the
+# Waves spec SpawnCreep action. The spawner reads
+# its player id only when a subscriber listens.
+signal creep_spawned(player_id: int, level: int, creep_index: int, creep_count: int)
+# A creep failed to spawn because no scene exists
+# for its size and race, so spawning stalls at this
+# creep and no further creeps spawn for the wave.
+# creep_index and creep_count match creep_spawned.
+# Maps to the Waves spec SpawnCreep stall, W2.
+signal creep_spawn_failed(player_id: int, level: int, creep_index: int, creep_count: int)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 

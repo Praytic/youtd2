@@ -73,6 +73,9 @@ func _spawn_next_creep():
 	if !Preloads.creep_scenes.has(creep_scene_name):
 		push_error("Could not find a scene for creep size [%s] and race [%]." % [creep_size, creep_race])
 
+		if SimBus.creep_spawn_failed.has_connections():
+			SimBus.creep_spawn_failed.emit(_get_player_id(), creep_level, _creep_index, _current_wave.get_creep_count())
+
 		return
 
 	var creep_scene: PackedScene = Preloads.creep_scenes[creep_scene_name]
@@ -92,6 +95,9 @@ func _spawn_next_creep():
 	creep.set_position_wc3_2d(first_path_point)
 
 	_current_wave.add_alive_creep(creep)
+
+	if SimBus.creep_spawned.has_connections():
+		SimBus.creep_spawned.emit(_get_player_id(), creep_level, _creep_index, _current_wave.get_creep_count())
 
 	Utils.add_object_to_world(creep)
 	print_verbose("Spawned creep [%s]." % creep)
@@ -118,6 +124,13 @@ func _spawn_next_creep():
 		var delay_before_next_creep: float = CreepSpawner.get_creep_delay(wave_main_creep_size)
 		_timer_between_creeps.start(delay_before_next_creep)
 		print_verbose("Started creep spawn timer with delay [%f]." % delay_before_next_creep)
+
+
+func _get_player_id() -> int:
+	if _player == null:
+		return -1
+
+	return _player.get_id()
 
 
 func _get_creep_path(creep_size: CreepSize.enm) -> Path2D:
