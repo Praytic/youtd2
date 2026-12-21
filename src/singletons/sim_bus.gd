@@ -322,6 +322,34 @@ signal aura_tick_completed(caster_uid: int, buff_type_name: String, aura_values:
 # ReplaceTower and Sell actions. Producers read the
 # identity only when a subscriber listens.
 signal tower_lifecycle_action_executed(player_id: int, action_type: int, tower_identity: Array[int], preceding_uid: int)
+# A buff was added to a unit in
+# Unit._add_buff_internal, after the map entry, the
+# list entry and the modifier were all applied.
+# buff_list_size and buff_map_size are the sizes
+# after the add. The map holds one entry per buff
+# type name while the list holds every buff, so
+# when stacking behavior is disabled a second buff
+# of a type already present grows the list but not
+# the map, and the map entry points at the newer
+# buff. Maps to the Towers spec duplicate buff
+# accounting and would expose that shared map entry
+# in a real trace. The producer reads the unit id
+# and the sizes only when a subscriber listens.
+signal unit_buff_added(target_uid: int, buff_type_name: String, buff_list_size: int, buff_map_size: int)
+# A buff was removed from a unit in
+# Unit._remove_buff_internal, after the modifier
+# was reversed and the map and list entries were
+# erased. buff_list_size and buff_map_size are the
+# sizes after the removal. The map entry is erased
+# by buff type name, so removing one of two buffs
+# of the same type drops the shared entry while
+# the other buff stays in the list, and the sizes
+# then disagree. Maps to the Towers spec duplicate
+# buff accounting and would expose that lost map
+# entry in a real trace. The producer reads the
+# unit id and the sizes only when a subscriber
+# listens.
+signal unit_buff_removed(target_uid: int, buff_type_name: String, buff_list_size: int, buff_map_size: int)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
