@@ -109,10 +109,15 @@ func _init(variable_name: String, time_base: float, time_level_add: float, frien
 
 # NOTE: buffType.applyAdvanced() in JASS
 func _apply_internal(caster: Unit, target: Unit, level: int, time: float) -> Buff:
+	var trace_listening: bool = SimBus.buff_applied.has_connections()
+	var active_values: Array = _capture_active_buff(trace_listening, target)
+
 	if _stacking_behavior_is_enabled:
 		var higher_prio_buff: Buff = _do_stacking_behavior(target, level)
 
 		if higher_prio_buff != null:
+			_emit_buff_applied(caster, target, level, time, _stacking_result(active_values, level))
+
 			return higher_prio_buff
 
 	var buff: Buff = Buff.new()
@@ -197,6 +202,14 @@ func _apply_internal(caster: Unit, target: Unit, level: int, time: float) -> Buf
 #		triggered.
 		buff._cleanup_done = true
 		buff.queue_free()
+
+	_emit_buff_applied(
+		caster,
+		target,
+		level,
+		time,
+		_new_buff_result(trace_listening, active_values, buff_should_be_applied),
+	)
 
 	return buff
 
@@ -428,6 +441,88 @@ func disable_stacking_behavior():
 #########################
 ###      Private      ###
 #########################
+
+
+# Captures the active buff state for the buff_applied
+# trace event, before _do_stacking_behavior() runs.
+# Returns an empty array when trace logging is off or
+# no buff of this type is active, and the active buff
+# level, tower tier and tower family otherwise, in
+# that order. Reading the active buff happens only
+# when a subscriber listens, so a normal game pays
+# one has_connections check per buff application.
+func _capture_active_buff(trace_listening: bool, target: Unit) -> Array:
+	if !trace_listening || !_stacking_behavior_is_enabled:
+		return []
+
+	var active_buff: Buff = target.get_buff_of_type(self)
+
+	if active_buff == null:
+		return []
+
+	return [active_buff.get_level(), active_buff.get_tower_tier(), active_buff.get_tower_family()]
+
+
+# Names the stacking outcome for the buff_applied
+# trace event, from the active buff state captured
+# before _do_stacking_behavior() ran. The checks
+# mirror the stacking decision: a higher tier active
+# buff from the same family discards the new buff, a
+# higher new level upgrades the active buff, an equal
+# level refreshes it, and a lower level is discarded.
+func _stacking_result(active_values: Array, new_level: int) -> String:
+	if active_values.is_empty():
+		return "discarded"
+
+	if _is_owned_by_tower && active_values[2] == _tower_family && active_values[1] > _tower_tier:
+		return "discarded"
+
+	if new_level > active_values[0]:
+		return "upgraded"
+
+	if new_level == active_values[0]:
+		return "refreshed"
+
+	return "discarded"
+
+
+# True when _do_stacking_behavior() removed the
+# active buff because the new buff comes from a
+# higher tier tower of the same family, so the new
+# buff replaces the active one.
+func _active_was_replaced(active_values: Array) -> bool:
+	return (
+		!active_values.is_empty()
+		&& _is_owned_by_tower
+		&& active_values[2] == _tower_family
+		&& active_values[1] < _tower_tier
+	)
+
+
+# Names the outcome for a newly created buff: invalid
+# when the buff was freed without being applied,
+# replaced when it took the place of a removed active
+# buff, and created otherwise.
+func _new_buff_result(trace_listening: bool, active_values: Array, buff_should_be_applied: bool) -> String:
+	if !buff_should_be_applied:
+		return "invalid"
+
+	if trace_listening && _active_was_replaced(active_values):
+		return "replaced"
+
+	return "created"
+
+
+func _emit_buff_applied(caster: Unit, target: Unit, level: int, time: float, result: String) -> void:
+	if !SimBus.buff_applied.has_connections():
+		return
+
+	var caster_uid: int = -1
+
+	if caster != null:
+		caster_uid = caster.get_uid()
+
+	SimBus.buff_applied.emit(caster_uid, target.get_uid(), _unique_name, [level, time], result)
 
 
 # This function handles situations where a buff is applied
