@@ -100,6 +100,9 @@ static func execute(action: Dictionary, player: Player):
 	var tower_stash: TowerStash = player.get_tower_stash()
 	tower_stash.spend_tower(new_tower_id)
 
+	Action.emit_tower_lifecycle_action_executed(
+		player, Action.Type.TRANSFORM_TOWER, Action.capture_tower_identity(new_tower), prev_tower_uid
+	)
 	Action.emit_economy_action_executed(
 		player,
 		Action.Type.TRANSFORM_TOWER,

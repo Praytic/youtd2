@@ -135,3 +135,35 @@ static func emit_economy_action_rejected(
 		[tower_id, prev_tower_id],
 		balances,
 	)
+
+
+# Reads the tower identity a tower lifecycle event
+# carries: tower uid, tower id, tier, family and
+# tower level. Reads it only when a SimBus subscriber
+# listens for the event, so a normal game pays one
+# has_connections check per tower action and the
+# returned array stays empty.
+static func capture_tower_identity(tower: Tower) -> Array[int]:
+	if SimBus.tower_lifecycle_action_executed.has_connections():
+		return [tower.get_uid(), tower.get_id(), tower.get_tier(), tower.get_family(), tower.get_level()]
+
+	return []
+
+
+# Announces a tower build, upgrade, transform or sell
+# that passed its verify step and ran, with the tower
+# identity the producer captured and the uid of the
+# tower it replaced, or -1 when it replaced none.
+# Does nothing when capture_tower_identity read
+# nothing, which is the case whenever no subscriber
+# listens.
+static func emit_tower_lifecycle_action_executed(
+	player: Player,
+	action_type: Type,
+	tower_identity: Array[int],
+	preceding_uid: int,
+) -> void:
+	if tower_identity.is_empty():
+		return
+
+	SimBus.tower_lifecycle_action_executed.emit(player.get_id(), action_type, tower_identity, preceding_uid)

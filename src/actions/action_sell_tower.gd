@@ -39,6 +39,11 @@ static func execute(action: Dictionary, player: Player, build_space: BuildSpace)
 		Action.emit_economy_action_rejected(player, Action.Type.SELL_TOWER, sold_tower_id, -1, balances_before)
 		return
 
+#	Capture the sold tower identity now, while the
+#	tower is still whole. It is announced after the
+#	tower leaves the game.
+	var tower_identity: Array[int] = Action.capture_tower_identity(tower)
+
 # 	Return tower items to item stash
 	var item_list: Array[Item] = tower.get_items()
 
@@ -55,4 +60,5 @@ static func execute(action: Dictionary, player: Player, build_space: BuildSpace)
 
 	tower.remove_from_game()
 
+	Action.emit_tower_lifecycle_action_executed(player, Action.Type.SELL_TOWER, tower_identity, -1)
 	Action.emit_economy_action_executed(player, Action.Type.SELL_TOWER, sold_tower_id, -1, balances_before)
