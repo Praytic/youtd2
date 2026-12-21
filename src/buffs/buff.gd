@@ -5,14 +5,12 @@ extends Node2D
 # Buff stores buff parameters and applies them to target
 # while it is active.
 
-
 var user_int: int = 0
 var user_int2: int = 0
 var user_int3: int = 0
 var user_real: float = 0.0
 var user_real2: float = 0.0
 var user_real3: float = 0.0
-
 var _caster: Unit
 var _target: Unit
 var _modifier: Modifier = Modifier.new()
@@ -40,16 +38,16 @@ var _is_owned_by_tower: bool = false
 var _tower_family: int = -1
 var _tower_tier: int = -1
 
-
 #########################
 ###     Built-in      ###
 #########################
+
 
 func _ready():
 	_timer = ManualTimer.new()
 	add_child(_timer)
 	_timer.timeout.connect(_on_timer_timeout)
-	
+
 	if _time > 0.0:
 		var buff_duration_mod: float = _caster.get_prop_buff_duration()
 		var debuff_duration_mod: float = _target.get_prop_debuff_duration()
@@ -86,6 +84,7 @@ func _ready():
 #########################
 ###       Public      ###
 #########################
+
 
 func get_is_owned_by_tower() -> bool:
 	return _is_owned_by_tower
@@ -179,6 +178,7 @@ func inherit_periodic_timers(inherited_timers: Dictionary):
 ###      Private      ###
 #########################
 
+
 func _add_event_handler(event_type: Event.Type, handler: Callable):
 	if !event_handler_map.has(event_type):
 		event_handler_map[event_type] = []
@@ -249,7 +249,6 @@ func _refresh_by_new_buff():
 	_emit_refresh_event()
 
 
-
 # NOTE: aura buffs need to emit EXPIRE event when they are
 # removed from units, according to youtd engine docs. Some
 # tower scripts rely on this behavior.
@@ -267,7 +266,7 @@ func _emit_refresh_event():
 
 func _upgrade_by_new_buff(new_level: int):
 	refresh_duration()
-	
+
 	set_level(new_level)
 
 	var upgrade_event: Event = _make_buff_event(_target)
@@ -303,6 +302,7 @@ func _change_giver_of_aura_effect(new_caster: Unit):
 ###     Callbacks     ###
 #########################
 
+
 func _on_unit_came_in_range(handler: Callable, unit: Unit):
 	if !_can_call_event_handlers():
 		return
@@ -327,16 +327,16 @@ func _on_timer_timeout():
 func _on_target_death(death_event: Event):
 	death_event._buff = self
 	_call_event_handler_list(Event.Type.DEATH, death_event)
-	
+
 	remove_buff()
 
 
 # Explanation of all of the cases where buff needs to be
 # removed due to a "tree_exited" signal:
-# 
+#
 # 1. Buff needs to be removed when buff's target exits the
 #    tree. Target is gone => buff is invalid.
-# 
+#
 # 2. Buff needs to be removed when buff's caster exits the
 #    tree. Caster is gone => event handlers are invalid =>
 #    buff is invalid.
@@ -412,6 +412,7 @@ func _on_periodic_event_timer_timeout(handler: Callable, timer: ManualTimer):
 #########################
 ### Setters / Getters ###
 #########################
+
 
 func is_friendly() -> bool:
 	return _friendly
