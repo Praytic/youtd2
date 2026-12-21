@@ -21,7 +21,7 @@
 (* tower transactions creates gold.                                        *)
 (*                                                                         *)
 (* Deviations from the textbook model, enumerated from the code:           *)
-(*  E1. Non-negativity is by silent clamping, not by checks. _set_gold_    *)
+(* Non-negativity is by silent clamping, not by checks. _set_gold_ *)
 (*      centi clamps to [0, 999999*100] and _set_tomes to [0, 999999];     *)
 (*      spend_gold/spend_tomes/add_tomes never fail. Any caller that      *)
 (*      skips a verify (item/tower effects call give_gold with negative   *)
@@ -29,46 +29,46 @@
 (*      builder_feeble_fender add_tomes(-45)) silently floors at 0 and    *)
 (*      destroys the excess debit. Credits above the cap are likewise    *)
 (*      destroyed. Conservation below is therefore an inequality.         *)
-(*  E2. Gold is integer centiunits; add/spend round the float amount to    *)
+(* Gold is integer centiunits; add/spend round the float amount to *)
 (*      the nearest centi (roundi(amount*100)). Tower costs are whole     *)
 (*      gold (CSV int), so tower transactions are exact; fractional       *)
 (*      bounties/effects are abstracted as whole-gold credits/debits.      *)
-(*  E3. Upgrade and transform verify against the FULL cost of the new      *)
+(* Upgrade and transform verify against the FULL cost of the new *)
 (*      tower (enough_gold_for_tower(new_id); no credit for the refund    *)
 (*      execute is about to pay). A player who can afford the net         *)
 (*      difference but not the full price cannot upgrade/transform.        *)
-(*  E4. Upgrade and transform verify tome affordability of the new tower   *)
+(* Upgrade and transform verify tome affordability of the new tower *)
 (*      but execute never spends tomes (transform comments that tome      *)
 (*      costs are 0 in random mode; upgrade has no such comment and runs   *)
 (*      in build mode too). The same tomes can satisfy every upgrade.      *)
 (*      Sell never refunds tomes. Tome spend happens only on build and    *)
 (*      research.                                                          *)
-(*  E5. Upgrade execute does not adjust food at all. This is sound only   *)
+(* Upgrade execute does not adjust food at all. This is sound only *)
 (*      because rarity (hence food cost 2/3/4/6 and tome cost 0/4/10/25   *)
 (*      by rarity) is constant within every family in the current CSV     *)
 (*      (checked: 235 families, 0 mixed-rarity). A future mixed-rarity    *)
 (*      family would drift food from the sum over owned towers, and a     *)
 (*      later sell could then hit remove_food_for_tower's below-0 error   *)
 (*      return, which leaves food unchanged while the sell completes.     *)
-(*  E6. Refund-then-spend is sequential with clamping between: upgrade    *)
+(* Refund-then-spend is sequential with clamping between: upgrade *)
 (*      add_gold(prev_cost) then spend_gold(new_cost); transform           *)
 (*      give_gold(refund) then spend_gold(new_cost). Near the gold cap    *)
 (*      part of the refund is clamped away and the full price is still    *)
 (*      spent. Modeled with ClampGold applied at each step.                *)
-(*  E7. Sell price is floor(cost * ratio), ratio 0.5 build / 0.75 random.  *)
+(* Sell price is floor(cost * ratio), ratio 0.5 build / 0.75 random. *)
 (*      Transform refund is floor(prev_cost * 1.0) same family,            *)
 (*      floor(prev_cost * 0.75) different family; transform is random-     *)
 (*      mode only and consumes a stash copy of the new tower, including    *)
 (*      transforming a tower into itself or a cheaper same-family tier     *)
 (*      (verify forbids neither). Build consumes a stash copy only in      *)
 (*      random mode; in build mode the stash is inexhaustible.             *)
-(*  E8. Food cap can be lowered below current food (modify_food_cap        *)
+(* Food cap can be lowered below current food (modify_food_cap *)
 (*      clamps only the cap to [0, 300]; builder_maverick -20). Food       *)
 (*      itself is not reduced, so food > cap is reachable and blocks       *)
 (*      builds until towers are sold. add_food_for_tower above cap is an   *)
 (*      error return that does not stop the build, but verify makes it     *)
 (*      unreachable on the build/transform paths.                          *)
-(*  E9. Wave income (per player, on wave_finished): upkeep                 *)
+(* Wave income (per player, on wave_finished): upkeep *)
 (*      floor((20 + 2*level) * income_rate), interest                      *)
 (*      floor(min(whole_gold * interest_rate, 1000)) with rates 1.0/0.05   *)
 (*      initially and modifiable by effects (abstracted fixed here),      *)
@@ -76,7 +76,7 @@
 (*      other add_gold/give_gold (sell, refunds, bounties, negative       *)
 (*      effects) counts toward gold_farmed, which is a statistic only      *)
 (*      and not modeled as state.                                          *)
-(* E10. Lives are a team float starting at 100 with NO upper clamp          *)
+(* Lives are a team float starting at 100 with NO upper clamp *)
 (*      (wisdom +20*wisdom_multiplier, iron maiden +50 and regen, hobbit   *)
 (*      +2 can exceed 100). modify_lives floors at 0 and triggers          *)
 (*      game-lose once (_finished_the_game guard); later grants can raise  *)
@@ -84,13 +84,13 @@
 (*      is a float formula (2.5 * size multiplier * hp-ratio factor /      *)
 (*      team size; final-wave boss 100, challenge creeps 0), abstracted    *)
 (*      here as a bounded integer debit; wave/creep lifecycle is scope 3.  *)
-(* E11. ActionSelectWisdomUpgrades.execute has no idempotence guard: it    *)
+(* ActionSelectWisdomUpgrades.execute has no idempotence guard: it *)
 (*      grants tomes/food-cap/lives bonuses every time it executes. The    *)
 (*      UI sends it once (after builder selection); the spec models that   *)
 (*      caller discipline with wisdomUsed and flags the missing guard.     *)
 (*      Research verify checks max element level and affordability;        *)
 (*      research cost is 20 + current level tomes.                         *)
-(* E12. Failed verifies are pure no-ops (UI error only): no partial        *)
+(* Failed verifies are pure no-ops (UI error only): no partial *)
 (*      spend. The spec models only successful executions; ownership      *)
 (*      checks (tower.get_player() == player) mean a player's economy      *)
 (*      interacts with others only through shared team lives.              *)
@@ -106,7 +106,7 @@ EXTENDS Naturals, Integers, FiniteSets, TLC
 
 CONSTANTS
     Players,       \* set of player identifiers (one team)
-    Mode,          \* "Build" or "Random" (E7)
+    Mode,          \* "Build" or "Random"
     InitGold, MaxGold,
     InitTomes, MaxTomes,
     InitFoodCap, MaxFoodCap,
@@ -140,22 +140,22 @@ ClampTomes(x) == Clamp(x, MaxTomes)
 ClampCap(x)   == Clamp(x, MaxFoodCap)
 
 VARIABLES
-    gold,        \* gold[p]: whole gold (centiunits abstracted, E2)
+    gold,        \* gold[p]: whole gold (centiunits abstracted)
     tomes,       \* tomes[p]
-    food,        \* food[p]: maintained counter, not derived (E5, E8)
+    food,        \* food[p]: maintained counter, not derived
     foodCap,     \* foodCap[p]
     owned,       \* owned[p][k]: towers of kind k owned by p
-    stash,       \* stash[p][k]: buildable copies (random mode, E7)
+    stash,       \* stash[p][k]: buildable copies (random mode)
     elemLevel,   \* elemLevel[p]: researched element level (one element)
     wave,        \* wave[p]: wave_finished payouts received
     credits,     \* ghost: external gold credited pre-clamp (bounty+income)
     bountyUsed,  \* ghost: bounty budget consumed (bound bookkeeping)
     tomeCredits, \* ghost: external tomes credited pre-clamp
-    tomeSink,    \* ghost: tomes actually spent on builds + research (E4)
+    tomeSink,    \* ghost: tomes actually spent on builds + research
     rollsUsed,   \* ghost: stash copies rolled (bound bookkeeping)
-    wisdomUsed,  \* wisdomUsed[p]: caller sent wisdom action once (E11)
-    lives,       \* team lives (E10)
-    finished     \* team game-lose already triggered (E10)
+    wisdomUsed,  \* wisdomUsed[p]: caller sent wisdom action once
+    lives,       \* team lives
+    finished     \* team game-lose already triggered
 
 vars == <<gold, tomes, food, foodCap, owned, stash, elemLevel, wave,
           credits, bountyUsed, tomeCredits, tomeSink, rollsUsed,
@@ -163,7 +163,7 @@ vars == <<gold, tomes, food, foodCap, owned, stash, elemLevel, wave,
 
 \* A player can afford kind k when both the gold and the tome price
 \* fit the current balances (the verify shared by Build, Upgrade and
-\* Transform; what each execute then spends differs, see E3/E4).
+\* Transform; what each execute then spends differs).
 CanAfford(p, k) == gold[p] >= Cost(k) /\ tomes[p] >= TomeCost(k)
 
 OwnedCost(p) == Cost("A1") * owned[p]["A1"] + Cost("A2") * owned[p]["A2"]
@@ -210,8 +210,8 @@ Build(p, k) ==
                    tomeCredits, rollsUsed, wisdomUsed, lives, finished>>
 
 \* Upgrade to next tier of same family: verify FULL new cost and tome
-\* affordability (E3, E4); execute refunds prev cost (clamped, E6),
-\* spends new cost, spends no tomes, adjusts no food (E5).
+\* affordability; execute refunds prev cost (clamped),
+\* spends new cost, spends no tomes, adjusts no food.
 Upgrade(p, k) ==
     /\ UpgradeOf(k) # "None"
     /\ owned[p][k] > 0
@@ -227,7 +227,7 @@ Upgrade(p, k) ==
                    wisdomUsed, lives, finished>>
 
 \* Sell: no resource verify beyond ownership; gold credited (clamped),
-\* food removed, tomes never refunded (E4, E7).
+\* food removed, tomes never refunded.
 Sell(p, k) ==
     /\ owned[p][k] > 0
     /\ gold' = [gold EXCEPT ![p] = ClampGold(gold[p] + SellPrice(k))]
@@ -239,8 +239,8 @@ Sell(p, k) ==
 
 \* Transform (random only): verify stash copy, FULL new cost, tome
 \* affordability (vacuous in random), net food; execute swaps food,
-\* refunds by family (clamped, E6), spends full cost, no tomes,
-\* consumes the stash copy (E7). prev = new is allowed by the code.
+\* refunds by family (clamped), spends full cost, no tomes,
+\* consumes the stash copy. prev = new is allowed by the code.
 Transform(p, prev, new) ==
     /\ Mode = "Random"
     /\ owned[p][prev] > 0
@@ -261,7 +261,7 @@ Transform(p, prev, new) ==
                    finished>>
 
 \* Research one element level: cost 2 + level at this scale (20 + level
-\* in game, E11); bounded at level 2 here.
+\* in game); bounded at level 2 here.
 Research(p) ==
     /\ elemLevel[p] < 2
     /\ tomes[p] >= 2 + elemLevel[p]
@@ -272,7 +272,7 @@ Research(p) ==
                    bountyUsed, tomeCredits, rollsUsed, wisdomUsed, lives,
                    finished>>
 
-\* Wave finished payout (E9, scaled): upkeep 2 + wave\div5 stands for
+\* Wave finished payout (scaled): upkeep 2 + wave\div5 stands for
 \* floor((20 + 2*level) * 1.0) / 10, interest gold\div20 for 5% of whole
 \* gold (the 1000 cap and, at MaxGold = 18, any nonzero interest are
 \* unreachable at this scale; the term is kept for shape), tomes +2
@@ -288,7 +288,7 @@ WaveIncome(p) ==
     /\ UNCHANGED <<food, foodCap, owned, stash, elemLevel, bountyUsed,
                    tomeSink, rollsUsed, wisdomUsed, lives, finished>>
 
-\* External gold credit: creep bounty, item/tower effects (E2).
+\* External gold credit: creep bounty, item/tower effects.
 Bounty(p, amt) ==
     /\ amt \in 1..2
     /\ bountyUsed[p] + amt <= MaxBounty
@@ -299,7 +299,7 @@ Bounty(p, amt) ==
                    tomeCredits, tomeSink, rollsUsed, wisdomUsed, lives,
                    finished>>
 
-\* External gold debit with no verify: negative give_gold effects (E1).
+\* External gold debit with no verify: negative give_gold effects.
 \* The clamp floors at 0; the excess debit is destroyed.
 GoldDebit(p, amt) ==
     /\ amt \in 1..2
@@ -309,7 +309,7 @@ GoldDebit(p, amt) ==
                    credits, bountyUsed, tomeCredits, tomeSink, rollsUsed,
                    wisdomUsed, lives, finished>>
 
-\* External tome credit/debit with no verify (builder/item effects, E1):
+\* External tome credit/debit with no verify (builder/item effects):
 \* add_tomes(65), add_tomes(-45), book items, wisdom aside.
 TomeAdjust(p, amt) ==
     /\ amt \in {-2, 2}
@@ -324,7 +324,7 @@ TomeAdjust(p, amt) ==
                    lives, finished>>
 
 \* Food-cap change from builder/item/wisdom effects; cap clamps, food
-\* does not, so food can exceed the cap afterwards (E8).
+\* does not, so food can exceed the cap afterwards.
 ModifyFoodCap(p, delta) ==
     /\ delta \in {-2, 2}
     /\ ClampCap(foodCap[p] + delta) # foodCap[p]
@@ -345,7 +345,7 @@ RollTower(p, k) ==
 
 \* Wisdom selection bonuses combined (tomes +4, food cap +2, lives +1
 \* at this scale), sent
-\* once by the UI; execute itself is unguarded (E11).
+\* once by the UI; execute itself is unguarded.
 Wisdom(p) ==
     /\ ~wisdomUsed[p]
     /\ wisdomUsed' = [wisdomUsed EXCEPT ![p] = TRUE]
@@ -356,7 +356,7 @@ Wisdom(p) ==
     /\ UNCHANGED <<gold, food, owned, stash, elemLevel, wave, credits,
                    bountyUsed, tomeSink, rollsUsed, finished>>
 
-\* Leaked creep debits team lives (E10); hitting 0 finishes the game
+\* Leaked creep debits team lives; hitting 0 finishes the game
 \* once. Portal damage abstracted to 1..2 at this scale.
 Leak(dmg) ==
     /\ dmg \in 1..2
@@ -367,7 +367,7 @@ Leak(dmg) ==
                    wave, credits, bountyUsed, tomeCredits, tomeSink,
                    rollsUsed, wisdomUsed>>
 
-\* Lives grant (iron maiden, hobbit): no upper clamp (E10), and it can
+\* Lives grant (iron maiden, hobbit): no upper clamp, and it can
 \* raise lives after the game already finished.
 GrantLives ==
     /\ lives < InitLives + 2
@@ -400,7 +400,7 @@ PlayerSymmetry == Permutations(Players)
 (* Safety properties.                                                      *)
 (***************************************************************************)
 
-\* Balances never negative and never above their clamps (E1). This is
+\* Balances never negative and never above their clamps. This is
 \* the scope statement "gold, lives, income never negative", with the
 \* mechanism named: clamping, not checking.
 NonNegInv ==
@@ -415,34 +415,34 @@ NonNegInv ==
 \* value of owned towers never exceeds the starting gold plus external
 \* credits (bounty + wave income). Sell/transform/upgrade refunds are
 \* all <= the surrendered tower's cost, and clamping only destroys
-\* value (E1, E6, E7), so the inequality is the exact statement.
+\* value, so the inequality is the exact statement.
 GoldConservationInv ==
     \A p \in Players :
         gold[p] + OwnedCost(p) <= InitGold + credits[p]
 
 \* Tomes: balance plus everything ever sunk into builds/research never
 \* exceeds starting tomes plus external tome credits. Upgrade/transform
-\* hold-but-don't-spend (E4) and sell-no-refund are inside this bound.
+\* hold-but-don't-spend and sell-no-refund are inside this bound.
 TomeConservationInv ==
     \A p \in Players :
         tomes[p] + tomeSink[p] <= InitTomes + tomeCredits[p]
 
 \* The maintained food counter always equals the sum over owned towers.
-\* This rests on rarity being constant within families (E5); if the CSV
+\* This rests on rarity being constant within families; if the CSV
 \* ever mixes rarity inside a family, Upgrade breaks this invariant and
 \* TLC on a mixed table would show it.
 FoodEqInv ==
     \A p \in Players : food[p] = OwnedFood(p)
 
 \* Stash plus owned towers never exceed what was dealt plus rolled:
-\* build/upgrade preserve the total, sell/transform decrease it (E7).
+\* build/upgrade preserve the total, sell/transform decrease it.
 StashConservationInv ==
     Mode = "Random" =>
         \A p \in Players :
             StashCount(p) + OwnedCount(p)
                 <= 4 * InitStash + rollsUsed[p]
 
-\* Lives: 0 lives means the game has finished (E10). The converse is
+\* Lives: 0 lives means the game has finished. The converse is
 \* false by design: grants after finishing raise lives again.
 LivesInv ==
     lives = 0 => finished
@@ -467,7 +467,7 @@ TypeOK ==
     /\ lives \in 0..(InitLives + 3 + Cardinality(Players))
     /\ finished \in BOOLEAN
 
-\* Action properties: game-lose is once-only and irreversible (E10);
+\* Action properties: game-lose is once-only and irreversible;
 \* ghost accounting never decreases.
 FinishedMonotonicProp ==
     [][finished => finished']_vars
