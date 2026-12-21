@@ -112,7 +112,7 @@ func necromancer_aura_bt_on_death(event: Event):
 
 	Utils.add_object_to_world(raised_creep)
 
-	if SimBus.child_creep_created.has_connections():
+	if not SimBus.child_creep_created.get_connections().is_empty():
 		SimBus.child_creep_created.emit(player.get_id(), creep_level, "necromancer")
 
 	var necromancer_pos: Vector2 = necromancer.get_position_wc3_2d()

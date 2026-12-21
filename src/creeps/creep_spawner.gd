@@ -73,7 +73,7 @@ func _spawn_next_creep():
 	if !Preloads.creep_scenes.has(creep_scene_name):
 		push_error("Could not find a scene for creep size [%s] and race [%]." % [creep_size, creep_race])
 
-		if SimBus.creep_spawn_failed.has_connections():
+		if not SimBus.creep_spawn_failed.get_connections().is_empty():
 			SimBus.creep_spawn_failed.emit(_get_player_id(), creep_level, _creep_index, _current_wave.get_creep_count())
 
 		return
@@ -96,7 +96,7 @@ func _spawn_next_creep():
 
 	_current_wave.add_alive_creep(creep)
 
-	if SimBus.creep_spawned.has_connections():
+	if not SimBus.creep_spawned.get_connections().is_empty():
 		SimBus.creep_spawned.emit(_get_player_id(), creep_level, _creep_index, _current_wave.get_creep_count())
 
 	Utils.add_object_to_world(creep)

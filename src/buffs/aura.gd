@@ -108,10 +108,10 @@ func _change_buff_level_to_this_aura_level(buff: Buff):
 # target list, so target_appended follows from the
 # kind the tick recorded. Reading the unit ids
 # happens only when a subscriber listens, so a
-# normal game pays one has_connections check per
+# normal game pays one connection check per
 # unit in range.
 func _emit_aura_target_trace(target: Unit, takeover_kind: String):
-	if !SimBus.aura_target_resolved.has_connections():
+	if !not SimBus.aura_target_resolved.get_connections().is_empty():
 		return
 
 	var target_appended: bool = takeover_kind == "create" || takeover_kind == "tier"
@@ -128,9 +128,9 @@ func _emit_aura_target_trace(target: Unit, takeover_kind: String):
 # end of an aura tick. The target list size after
 # the tick is read here, and the rest only when a
 # subscriber listens, so a normal game pays one
-# has_connections check per tick.
+# connection check per tick.
 func _emit_aura_tick_trace(in_range_count: int, target_count_before: int):
-	if !SimBus.aura_tick_completed.has_connections():
+	if !not SimBus.aura_tick_completed.get_connections().is_empty():
 		return
 
 	var aura_values: Array = [get_level(), _aura_effect.get_tower_tier(), _aura_effect.get_tower_family()]

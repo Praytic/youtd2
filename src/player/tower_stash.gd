@@ -32,7 +32,7 @@ func add_towers(tower_list: Array):
 
 		_tower_map[tower] += 1
 
-		if SimBus.stash_changed.has_connections():
+		if not SimBus.stash_changed.get_connections().is_empty():
 			SimBus.stash_changed.emit(_get_player_id(), tower, _tower_map[tower])
 
 	changed.emit()
@@ -52,7 +52,7 @@ func spend_tower(tower: int):
 	if _tower_map[tower] == 0:
 		_tower_map.erase(tower)
 
-	if SimBus.stash_changed.has_connections():
+	if not SimBus.stash_changed.get_connections().is_empty():
 		SimBus.stash_changed.emit(_get_player_id(), tower, _tower_map.get(tower, 0))
 
 	changed.emit()
