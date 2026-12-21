@@ -102,12 +102,50 @@ func _change_buff_level_to_this_aura_level(buff: Buff):
 	buff._emit_refresh_event()
 
 
+# Emits the aura_target_resolved trace event for
+# one unit the aura tick decided on. Only the
+# create and tier branches append the unit to the
+# target list, so target_appended follows from the
+# kind the tick recorded. Reading the unit ids
+# happens only when a subscriber listens, so a
+# normal game pays one has_connections check per
+# unit in range.
+func _emit_aura_target_trace(target: Unit, takeover_kind: String):
+	if !SimBus.aura_target_resolved.has_connections():
+		return
+
+	var target_appended: bool = takeover_kind == "create" || takeover_kind == "tier"
+	SimBus.aura_target_resolved.emit(
+		_caster.get_uid(),
+		target.get_uid(),
+		_aura_effect.get_unique_name(),
+		takeover_kind,
+		target_appended,
+	)
+
+
+# Emits the aura_tick_completed trace event at the
+# end of an aura tick. The target list size after
+# the tick is read here, and the rest only when a
+# subscriber listens, so a normal game pays one
+# has_connections check per tick.
+func _emit_aura_tick_trace(in_range_count: int, target_count_before: int):
+	if !SimBus.aura_tick_completed.has_connections():
+		return
+
+	var aura_values: Array = [get_level(), _aura_effect.get_tower_tier(), _aura_effect.get_tower_family()]
+	var counts: Array = [in_range_count, target_count_before, _target_list.size()]
+	SimBus.aura_tick_completed.emit(_caster.get_uid(), _aura_effect.get_unique_name(), aura_values, counts)
+
+
 #########################
 ###     Callbacks     ###
 #########################
 
 
 func _on_manual_timer_timeout():
+	var target_count_before: int = _target_list.size()
+
 	_remove_invalid_targets()
 
 	var caster_position: Vector2 = _caster.get_position_wc3_2d()
@@ -133,6 +171,7 @@ func _on_manual_timer_timeout():
 			continue
 
 		var active_buff: Buff = unit.get_buff_of_type(_aura_effect)
+		var takeover_kind: String = "create"
 
 #		NOTE: If there's an active buff and it's from a
 #		tower of same family but lower tier - remove it.
@@ -161,14 +200,22 @@ func _on_manual_timer_timeout():
 			if owned_by_tower && family_is_same && new_tier_is_greater:
 				active_buff._remove_as_aura()
 				active_buff = null
+				takeover_kind = "tier"
 
 		if active_buff == null:
 			_aura_effect.apply_to_unit_permanent(_caster, unit, get_level())
 			_target_list.append(unit)
 		else:
+			takeover_kind = "none"
+
 			var can_increase_level: bool = active_buff.get_level() < get_level()
 			if can_increase_level:
+				takeover_kind = "level"
 				_change_buff_level_to_this_aura_level(active_buff)
+
+		_emit_aura_target_trace(unit, takeover_kind)
+
+	_emit_aura_tick_trace(units_in_range.size(), target_count_before)
 
 
 func _on_tree_exited():

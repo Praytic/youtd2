@@ -43,6 +43,8 @@ func _ready() -> void:
 	SimBus.buff_applied.connect(_on_buff_applied)
 	SimBus.buff_removed.connect(_on_buff_removed)
 	SimBus.buff_purge_selected.connect(_on_buff_purge_selected)
+	SimBus.aura_target_resolved.connect(_on_aura_target_resolved)
+	SimBus.aura_tick_completed.connect(_on_aura_tick_completed)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -216,6 +218,26 @@ func _on_buff_purge_selected(
 	var line_format: String = "buff_purge_selected target_uid=%d friendly=%s buff_count=%d "
 	line_format += "selected_index=%d buff_type=%s"
 	_write_line(line_format % [target_uid, str(friendly), buff_count, selected_index, buff_type_name])
+
+
+func _on_aura_target_resolved(
+	caster_uid: int,
+	target_uid: int,
+	buff_type_name: String,
+	takeover_kind: String,
+	target_appended: bool,
+) -> void:
+	var line_format: String = "aura_target_resolved caster_uid=%d target_uid=%d buff_type=%s "
+	line_format += "takeover_kind=%s target_appended=%s"
+	_write_line(line_format % [caster_uid, target_uid, buff_type_name, takeover_kind, str(target_appended)])
+
+
+func _on_aura_tick_completed(caster_uid: int, buff_type_name: String, aura_values: Array, counts: Array) -> void:
+	var line_format: String = "aura_tick_completed caster_uid=%d buff_type=%s level=%d tier=%d "
+	line_format += "family=%d in_range_count=%d target_count=%d->%d"
+	var fields: Array = [caster_uid, buff_type_name, aura_values[0], aura_values[1], aura_values[2]]
+	fields.append_array(counts)
+	_write_line(line_format % fields)
 
 
 func _on_child_creep_created(player_id: int, level: int, kind: String) -> void:
