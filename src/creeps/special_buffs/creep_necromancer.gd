@@ -112,6 +112,9 @@ func necromancer_aura_bt_on_death(event: Event):
 
 	Utils.add_object_to_world(raised_creep)
 
+	if SimBus.child_creep_created.has_connections():
+		SimBus.child_creep_created.emit(player.get_id(), creep_level, "necromancer")
+
 	var necromancer_pos: Vector2 = necromancer.get_position_wc3_2d()
 	var effect_on_necromancer: int = Effect.create_simple("res://src/effects/upgrade_tower.tscn", necromancer_pos)
 	Effect.set_color(effect_on_necromancer, Color.PURPLE)

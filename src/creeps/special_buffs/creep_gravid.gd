@@ -111,6 +111,9 @@ func on_death(event: Event):
 
 		Utils.add_object_to_world(child_creep)
 
+		if SimBus.child_creep_created.has_connections():
+			SimBus.child_creep_created.emit(player.get_id(), adult_level, "gravid")
+
 		WaveSpecial.apply_to_creep(adult_specials, child_creep)
 
 		var child_gravid_buff: Buff = child_creep.get_buff_of_type(self)

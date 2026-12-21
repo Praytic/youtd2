@@ -37,6 +37,9 @@ func _ready() -> void:
 	SimBus.creep_removed.connect(_on_creep_removed)
 	SimBus.creep_leaked.connect(_on_creep_leaked)
 	SimBus.creep_killed.connect(_on_creep_killed)
+	SimBus.game_won.connect(_on_game_won)
+	SimBus.game_lost.connect(_on_game_lost)
+	SimBus.child_creep_created.connect(_on_child_creep_created)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -172,6 +175,21 @@ func _on_creep_leaked(player_id: int, level: int, damage_to_portal: float, lives
 func _on_creep_killed(player_id: int, level: int, bounty: int, lives_after: float) -> void:
 	var line_format: String = "creep_killed player_id=%d level=%d bounty=%d lives_after=%s"
 	_write_line(line_format % [player_id, level, bounty, str(lives_after)])
+
+
+func _on_game_won(level: int, lives: float, finished: bool) -> void:
+	var line_format: String = "game_won level=%d lives=%s finished_before=%s"
+	_write_line(line_format % [level, str(lives), str(finished)])
+
+
+func _on_game_lost(level: int, lives: float, finished: bool) -> void:
+	var line_format: String = "game_lost level=%d lives=%s finished_before=%s"
+	_write_line(line_format % [level, str(lives), str(finished)])
+
+
+func _on_child_creep_created(player_id: int, level: int, kind: String) -> void:
+	var line_format: String = "child_creep_created player_id=%d level=%d kind=%s"
+	_write_line(line_format % [player_id, level, kind])
 
 
 func _on_wave_started(player_id: int, level: int, source: String, dropped: bool) -> void:

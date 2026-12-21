@@ -97,6 +97,9 @@ func on_autocast(event: Event):
 
 			Utils.add_object_to_world(hatchling)
 
+			if SimBus.child_creep_created.has_connections():
+				SimBus.child_creep_created.emit(player.get_id(), caster_level, "broody")
+
 			hatchling.set_unit_scale(LESSER_HATCHLING_SCALE)
 	else:
 		var hatchling_health = caster_health * GREATER_HATCHLING_HEALTH
@@ -119,5 +122,8 @@ func on_autocast(event: Event):
 		hatchling._current_path_index = caster_path_index
 
 		Utils.add_object_to_world(hatchling)
+
+		if SimBus.child_creep_created.has_connections():
+			SimBus.child_creep_created.emit(player.get_id(), caster_level, "broody")
 
 		hatchling.set_unit_scale(GREATER_HATCHLING_SCALE)
