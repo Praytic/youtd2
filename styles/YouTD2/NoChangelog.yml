@@ -1,0 +1,7 @@
+extends: existence
+message: "Do not keep a change log in documentation: '%s'."
+level: error
+nonword: true
+tokens:
+  - '(?i)\bchange ?log\b'
+  - '(?i)\bchange history\b'
