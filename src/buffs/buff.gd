@@ -185,7 +185,7 @@ func inherit_periodic_timers(inherited_timers: Dictionary):
 
 
 func _emit_buff_removed(cause: String) -> void:
-	if !SimBus.buff_removed.has_connections():
+	if !not SimBus.buff_removed.get_connections().is_empty():
 		return
 
 	var target_uid: int = -1

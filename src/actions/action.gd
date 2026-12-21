@@ -81,10 +81,11 @@ func serialize() -> Dictionary:
 # carries: gold in centiunits, tomes and food. Reads
 # them only when a SimBus subscriber listens for an
 # economy action event, so a normal game pays one
-# has_connections check per economy action and the
+# connection check per economy action and the
 # returned array stays empty.
 static func capture_balances(player: Player) -> Array[int]:
-	if SimBus.economy_action_executed.has_connections() || SimBus.economy_action_rejected.has_connections():
+	if (not SimBus.economy_action_executed.get_connections().is_empty()
+			|| not SimBus.economy_action_rejected.get_connections().is_empty()):
 		return [roundi(player.get_gold() * 100), player.get_tomes(), player.get_food()]
 
 	return []
@@ -141,10 +142,10 @@ static func emit_economy_action_rejected(
 # carries: tower uid, tower id, tier, family and
 # tower level. Reads it only when a SimBus subscriber
 # listens for the event, so a normal game pays one
-# has_connections check per tower action and the
+# connection check per tower action and the
 # returned array stays empty.
 static func capture_tower_identity(tower: Tower) -> Array[int]:
-	if SimBus.tower_lifecycle_action_executed.has_connections():
+	if not SimBus.tower_lifecycle_action_executed.get_connections().is_empty():
 		return [tower.get_uid(), tower.get_id(), tower.get_tier(), tower.get_family(), tower.get_level()]
 
 	return []

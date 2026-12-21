@@ -193,7 +193,7 @@ func generate_waves():
 func start_wave(level: int, source: String = "manual"):
 	var dropped: bool = _is_dropped
 
-	if SimBus.wave_started.has_connections():
+	if not SimBus.wave_started.get_connections().is_empty():
 		SimBus.wave_started.emit(get_id(), level, source, dropped)
 
 	if dropped:
@@ -728,14 +728,14 @@ func emit_game_lose_signal():
 func _set_gold_centi(value_centi: int):
 	_gold_centi = clampi(value_centi, 0, MAX_GOLD * 100)
 
-	if _gold_centi != value_centi && SimBus.balance_clamped.has_connections():
+	if _gold_centi != value_centi && not SimBus.balance_clamped.get_connections().is_empty():
 		SimBus.balance_clamped.emit(_id, "gold_centi", value_centi, _gold_centi)
 
 
 func _set_tomes(value):
 	_tomes = clampi(value, 0, MAX_KNOWLEDGE_TOMES)
 
-	if _tomes != value && SimBus.balance_clamped.has_connections():
+	if _tomes != value && not SimBus.balance_clamped.get_connections().is_empty():
 		SimBus.balance_clamped.emit(_id, "tomes", value, _tomes)
 
 
@@ -801,7 +801,7 @@ func _on_wave_spawner_wave_finished(level: int):
 	var source_is_income: bool = true
 	add_gold(income, source_is_income)
 
-	if SimBus.wave_income_paid.has_connections():
+	if not SimBus.wave_income_paid.get_connections().is_empty():
 		SimBus.wave_income_paid.emit(_id, level, [upkeep, interest], [gold_centi_before, _gold_centi])
 
 	add_tomes(KNOWLEDGE_TOMES_INCOME)

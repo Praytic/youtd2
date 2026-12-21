@@ -114,7 +114,7 @@ func receive_alive_check_response():
 @rpc("any_peer", "call_local", "reliable")
 func receive_action(action: Dictionary):
 	if _state != HostState.RUNNING:
-		if SimBus.action_dropped.has_connections():
+		if not SimBus.action_dropped.get_connections().is_empty():
 			var dropped_peer_id: int = multiplayer.get_remote_sender_id()
 			var dropped_player: Player = PlayerManager.get_player_by_peer_id(dropped_peer_id)
 			var dropped_player_id: int = dropped_player.get_id() if dropped_player != null else -1
@@ -185,7 +185,7 @@ func receive_ping(last_received_timeslot_list: Array):
 	for tick in last_received_timeslot_list:
 		timeslots_to_send.erase(tick)
 
-	if SimBus.timeslots_acked.has_connections():
+	if not SimBus.timeslots_acked.get_connections().is_empty():
 		var acked_ticks: Array[int] = []
 
 		for acked_tick in last_received_timeslot_list:
@@ -242,7 +242,7 @@ func _update_state_running():
 	if players_are_lagging:
 		_state = HostState.WAITING_FOR_LAGGING_PLAYERS
 
-		if SimBus.host_state_changed.has_connections():
+		if not SimBus.host_state_changed.get_connections().is_empty():
 			var lagging_player_ids: Array[int] = []
 
 			for lagging_player in lagging_player_list:
@@ -281,7 +281,7 @@ func _update_state_running():
 		if timeslots_to_send.is_empty():
 			continue
 
-		if SimBus.timeslots_delivered.has_connections():
+		if not SimBus.timeslots_delivered.get_connections().is_empty():
 			var batch_ticks: Array[int] = []
 
 			for batch_tick in timeslots_to_send.keys():
@@ -305,7 +305,7 @@ func _save_timeslot():
 
 		timeslots_to_send[_current_tick] = timeslot
 
-	if SimBus.timeslot_sealed.has_connections():
+	if not SimBus.timeslot_sealed.get_connections().is_empty():
 		var player_ids: Array[int] = []
 		var action_types: Array[int] = []
 
@@ -387,7 +387,7 @@ func _verify_checksums(tick: int):
 			var peer_id: int = player.get_peer_id()
 			desynced_players.append("%s (peer %d)" % [player_name, peer_id])
 
-			if SimBus.checksums_verified.has_connections():
+			if not SimBus.checksums_verified.get_connections().is_empty():
 				desynced_player_ids.append(player_id)
 
 	var indicator_player_id: int = authority_player_id if desync_detected && !_showed_desync_indicator else -1
@@ -782,7 +782,7 @@ func _on_alive_check_timer_timeout():
 	else:
 		_state = HostState.RUNNING
 
-		if SimBus.host_state_changed.has_connections():
+		if not SimBus.host_state_changed.get_connections().is_empty():
 			var lagging_player_ids: Array[int] = []
 			SimBus.host_state_changed.emit(_current_tick, int(_state), lagging_player_ids)
 

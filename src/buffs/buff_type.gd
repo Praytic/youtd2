@@ -109,7 +109,7 @@ func _init(variable_name: String, time_base: float, time_level_add: float, frien
 
 # NOTE: buffType.applyAdvanced() in JASS
 func _apply_internal(caster: Unit, target: Unit, level: int, time: float) -> Buff:
-	var trace_listening: bool = SimBus.buff_applied.has_connections()
+	var trace_listening: bool = not SimBus.buff_applied.get_connections().is_empty()
 	var active_values: Array = _capture_active_buff(trace_listening, target)
 
 	if _stacking_behavior_is_enabled:
@@ -450,7 +450,7 @@ func disable_stacking_behavior():
 # level, tower tier and tower family otherwise, in
 # that order. Reading the active buff happens only
 # when a subscriber listens, so a normal game pays
-# one has_connections check per buff application.
+# one connection check per buff application.
 func _capture_active_buff(trace_listening: bool, target: Unit) -> Array:
 	if !trace_listening || !_stacking_behavior_is_enabled:
 		return []
@@ -514,7 +514,7 @@ func _new_buff_result(trace_listening: bool, active_values: Array, buff_should_b
 
 
 func _emit_buff_applied(caster: Unit, target: Unit, level: int, time: float, result: String) -> void:
-	if !SimBus.buff_applied.has_connections():
+	if !not SimBus.buff_applied.get_connections().is_empty():
 		return
 
 	var caster_uid: int = -1

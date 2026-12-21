@@ -136,7 +136,7 @@ func receive_timeslots(timeslot_list: Dictionary):
 
 	_last_received_timeslot_list = timeslot_list.keys()
 
-	if SimBus.timeslots_received.has_connections():
+	if not SimBus.timeslots_received.get_connections().is_empty():
 		var batch_ticks: Array[int] = []
 
 		for batch_tick in sorted_timeslot_keys:
@@ -179,7 +179,7 @@ func set_lagging_players(lagging_player_list: Array):
 	_hud.set_waiting_for_lagging_players_indicator_player_list(lagging_player_list)
 	_hud.set_waiting_for_lagging_players_indicator_visible(players_are_lagging)
 
-	if SimBus.lagging_players_received.has_connections():
+	if not SimBus.lagging_players_received.get_connections().is_empty():
 		var lagging_player_names: Array[String] = []
 
 		for lagging_player_name in lagging_player_list:
@@ -195,7 +195,7 @@ func set_lagging_players(lagging_player_list: Array):
 func receive_desync_notification(tick: int):
 	push_error("!!! DESYNC NOTIFICATION received from server for tick %d !!!" % tick)
 
-	if SimBus.desync_notification_received.has_connections():
+	if not SimBus.desync_notification_received.get_connections().is_empty():
 		var local_player: Player = PlayerManager.get_local_player()
 		var local_player_id: int = local_player.get_id() if local_player != null else -1
 		SimBus.desync_notification_received.emit(tick, local_player_id)
@@ -288,7 +288,7 @@ func _do_tick():
 		for action in timeslot:
 			_execute_action(action)
 
-		if SimBus.tick_executed.has_connections():
+		if not SimBus.tick_executed.get_connections().is_empty():
 			var player_ids: Array[int] = []
 			var action_types: Array[int] = []
 
@@ -302,7 +302,7 @@ func _do_tick():
 		if time_to_send_checksum:
 			var checksum: PackedByteArray = _calculate_game_state_checksum()
 
-			if SimBus.checksum_sent.has_connections():
+			if not SimBus.checksum_sent.get_connections().is_empty():
 				SimBus.checksum_sent.emit(_current_tick, checksum.hex_encode())
 
 			_game_host.receive_timeslot_checksum.rpc_id(1, _current_tick, checksum)

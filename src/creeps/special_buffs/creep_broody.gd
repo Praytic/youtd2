@@ -97,7 +97,7 @@ func on_autocast(event: Event):
 
 			Utils.add_object_to_world(hatchling)
 
-			if SimBus.child_creep_created.has_connections():
+			if not SimBus.child_creep_created.get_connections().is_empty():
 				SimBus.child_creep_created.emit(player.get_id(), caster_level, "broody")
 
 			hatchling.set_unit_scale(LESSER_HATCHLING_SCALE)
@@ -123,7 +123,7 @@ func on_autocast(event: Event):
 
 		Utils.add_object_to_world(hatchling)
 
-		if SimBus.child_creep_created.has_connections():
+		if not SimBus.child_creep_created.get_connections().is_empty():
 			SimBus.child_creep_created.emit(player.get_id(), caster_level, "broody")
 
 		hatchling.set_unit_scale(GREATER_HATCHLING_SCALE)

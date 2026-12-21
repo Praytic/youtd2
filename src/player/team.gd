@@ -114,7 +114,7 @@ func modify_lives(amount: float):
 	if out_of_lives && !_finished_the_game:
 		_do_game_lose()
 
-	if SimBus.lives_changed.has_connections():
+	if not SimBus.lives_changed.get_connections().is_empty():
 		SimBus.lives_changed.emit(amount, lives_before, _lives, _finished_the_game)
 
 
@@ -243,7 +243,7 @@ func _start_wave(source: String):
 # here, and no subscriber means one check per game
 # end.
 func _emit_local_game_outcome_observed(outcome: String):
-	if !SimBus.local_game_outcome_observed.has_connections() || !is_local():
+	if !not SimBus.local_game_outcome_observed.get_connections().is_empty() || !is_local():
 		return
 
 	var local_player: Player = PlayerManager.get_local_player()
@@ -252,7 +252,7 @@ func _emit_local_game_outcome_observed(outcome: String):
 
 
 func _do_game_win():
-	if SimBus.game_won.has_connections():
+	if not SimBus.game_won.get_connections().is_empty():
 		SimBus.game_won.emit(_level, _lives, _finished_the_game)
 
 	var game_is_neverending: bool = Globals.game_is_neverending()
@@ -297,7 +297,7 @@ func _do_game_win():
 
 
 func _do_game_lose():
-	if SimBus.game_lost.has_connections():
+	if not SimBus.game_lost.get_connections().is_empty():
 		SimBus.game_lost.emit(_level, _lives, _finished_the_game)
 
 	_finished_the_game = true

@@ -316,7 +316,7 @@ func purge_buff(friendly: bool) -> bool:
 			break
 
 	if target_buff != null:
-		if SimBus.buff_purge_selected.has_connections():
+		if not SimBus.buff_purge_selected.get_connections().is_empty():
 			SimBus.buff_purge_selected.emit(
 				get_uid(),
 				friendly,
@@ -1101,7 +1101,7 @@ func _killed_by_unit(caster: Unit):
 			if item_dropped:
 				creep.drop_item(caster, true)
 
-	if creep != null && SimBus.creep_killed.has_connections():
+	if creep != null && not SimBus.creep_killed.get_connections().is_empty():
 		var bounty: int = 0
 
 		if caster != null:
@@ -1143,7 +1143,7 @@ func _add_buff_internal(buff: Buff):
 	var buff_modifier: Modifier = buff.get_modifier()
 	_apply_modifier(buff_modifier, buff.get_level(), 1)
 
-	if SimBus.unit_buff_added.has_connections():
+	if not SimBus.unit_buff_added.get_connections().is_empty():
 		SimBus.unit_buff_added.emit(get_uid(), buff_type_name, _buff_list.size(), _buff_map.size())
 
 	buff_list_changed.emit()
@@ -1167,7 +1167,7 @@ func _remove_buff_internal(buff: Buff):
 
 	_buff_list.erase(buff)
 
-	if SimBus.unit_buff_removed.has_connections():
+	if not SimBus.unit_buff_removed.get_connections().is_empty():
 		SimBus.unit_buff_removed.emit(get_uid(), buff_type_name, _buff_list.size(), _buff_map.size())
 
 	buff_list_changed.emit()
