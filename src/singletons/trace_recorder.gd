@@ -41,6 +41,7 @@ func _ready() -> void:
 	SimBus.game_lost.connect(_on_game_lost)
 	SimBus.child_creep_created.connect(_on_child_creep_created)
 	SimBus.buff_applied.connect(_on_buff_applied)
+	SimBus.buff_removed.connect(_on_buff_removed)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -191,6 +192,17 @@ func _on_game_lost(level: int, lives: float, finished: bool) -> void:
 func _on_buff_applied(caster_uid: int, target_uid: int, buff_type_name: String, values: Array, result: String) -> void:
 	var line_format: String = "buff_applied caster_uid=%d target_uid=%d buff_type=%s level=%d time=%s result=%s"
 	_write_line(line_format % [caster_uid, target_uid, buff_type_name, values[0], str(values[1]), result])
+
+
+func _on_buff_removed(
+	buff_type_name: String,
+	target_uid: int,
+	caster_uid: int,
+	cause: String,
+	cleanup_done: bool,
+) -> void:
+	var line_format: String = "buff_removed buff_type=%s target_uid=%d caster_uid=%d cause=%s cleanup_done_before=%s"
+	_write_line(line_format % [buff_type_name, target_uid, caster_uid, cause, str(cleanup_done)])
 
 
 func _on_child_creep_created(player_id: int, level: int, kind: String) -> void:

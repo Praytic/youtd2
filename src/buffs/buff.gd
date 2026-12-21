@@ -5,14 +5,12 @@ extends Node2D
 # Buff stores buff parameters and applies them to target
 # while it is active.
 
-
 var user_int: int = 0
 var user_int2: int = 0
 var user_int3: int = 0
 var user_real: float = 0.0
 var user_real2: float = 0.0
 var user_real3: float = 0.0
-
 var _caster: Unit
 var _target: Unit
 var _modifier: Modifier = Modifier.new()
@@ -40,16 +38,16 @@ var _is_owned_by_tower: bool = false
 var _tower_family: int = -1
 var _tower_tier: int = -1
 
-
 #########################
 ###     Built-in      ###
 #########################
+
 
 func _ready():
 	_timer = ManualTimer.new()
 	add_child(_timer)
 	_timer.timeout.connect(_on_timer_timeout)
-	
+
 	if _time > 0.0:
 		var buff_duration_mod: float = _caster.get_prop_buff_duration()
 		var debuff_duration_mod: float = _target.get_prop_debuff_duration()
@@ -87,6 +85,7 @@ func _ready():
 ###       Public      ###
 #########################
 
+
 func get_is_owned_by_tower() -> bool:
 	return _is_owned_by_tower
 
@@ -122,7 +121,12 @@ func refresh_duration():
 
 
 # NOTE: buff.removeBuff() in JASS
-func remove_buff():
+# The cause names the call site that asked for the
+# removal, for the SimBus buff_removed event. Every
+# caller outside this file keeps the default.
+func remove_buff(cause: String = "direct"):
+	_emit_buff_removed(cause)
+
 	if _cleanup_done:
 		return
 
@@ -144,7 +148,7 @@ func purge_buff():
 	var purge_event: Event = _make_buff_event(null)
 	_call_event_handler_list(Event.Type.PURGE, purge_event)
 
-	remove_buff()
+	remove_buff("purge")
 
 
 func get_periodic_timers() -> Dictionary:
@@ -178,6 +182,23 @@ func inherit_periodic_timers(inherited_timers: Dictionary):
 #########################
 ###      Private      ###
 #########################
+
+
+func _emit_buff_removed(cause: String) -> void:
+	if !SimBus.buff_removed.has_connections():
+		return
+
+	var target_uid: int = -1
+	var caster_uid: int = -1
+
+	if _target != null:
+		target_uid = _target.get_uid()
+
+	if _caster != null:
+		caster_uid = _caster.get_uid()
+
+	SimBus.buff_removed.emit(_buff_type_name, target_uid, caster_uid, cause, _cleanup_done)
+
 
 func _add_event_handler(event_type: Event.Type, handler: Callable):
 	if !event_handler_map.has(event_type):
@@ -249,7 +270,6 @@ func _refresh_by_new_buff():
 	_emit_refresh_event()
 
 
-
 # NOTE: aura buffs need to emit EXPIRE event when they are
 # removed from units, according to youtd engine docs. Some
 # tower scripts rely on this behavior.
@@ -257,7 +277,7 @@ func _remove_as_aura():
 	var expire_event: Event = _make_buff_event(_target)
 	_call_event_handler_list(Event.Type.EXPIRE, expire_event)
 
-	remove_buff()
+	remove_buff("aura")
 
 
 func _emit_refresh_event():
@@ -267,7 +287,7 @@ func _emit_refresh_event():
 
 func _upgrade_by_new_buff(new_level: int):
 	refresh_duration()
-	
+
 	set_level(new_level)
 
 	var upgrade_event: Event = _make_buff_event(_target)
@@ -303,6 +323,7 @@ func _change_giver_of_aura_effect(new_caster: Unit):
 ###     Callbacks     ###
 #########################
 
+
 func _on_unit_came_in_range(handler: Callable, unit: Unit):
 	if !_can_call_event_handlers():
 		return
@@ -321,22 +342,22 @@ func _on_timer_timeout():
 	var expire_event: Event = _make_buff_event(_target)
 	_call_event_handler_list(Event.Type.EXPIRE, expire_event)
 
-	remove_buff()
+	remove_buff("expire")
 
 
 func _on_target_death(death_event: Event):
 	death_event._buff = self
 	_call_event_handler_list(Event.Type.DEATH, death_event)
-	
-	remove_buff()
+
+	remove_buff("death")
 
 
 # Explanation of all of the cases where buff needs to be
 # removed due to a "tree_exited" signal:
-# 
+#
 # 1. Buff needs to be removed when buff's target exits the
 #    tree. Target is gone => buff is invalid.
-# 
+#
 # 2. Buff needs to be removed when buff's caster exits the
 #    tree. Caster is gone => event handlers are invalid =>
 #    buff is invalid.
@@ -348,15 +369,15 @@ func _on_target_death(death_event: Event):
 
 
 func _on_target_tree_exited():
-	remove_buff()
+	remove_buff("target_tree_exit")
 
 
 func _on_caster_tree_exited():
-	remove_buff()
+	remove_buff("caster_tree_exit")
 
 
 func _on_buff_type_tree_exited():
-	remove_buff()
+	remove_buff("buff_type_tree_exit")
 
 
 func _on_target_kill(event: Event):
@@ -412,6 +433,7 @@ func _on_periodic_event_timer_timeout(handler: Callable, timer: ManualTimer):
 #########################
 ### Setters / Getters ###
 #########################
+
 
 func is_friendly() -> bool:
 	return _friendly
