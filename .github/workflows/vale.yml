@@ -29,4 +29,4 @@ jobs:
           sudo install -m 755 /tmp/vale /usr/local/bin/vale
           vale --version
       - name: Lint documentation
-        run: vale README.md docs src tools
+        run: vale README.md docs src tools spec

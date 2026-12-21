@@ -112,7 +112,7 @@ signal economy_action_rejected(
 # clamped is destroyed. balance names the setter:
 # "gold_centi" for gold in centiunits, "tomes" for
 # knowledge tomes. No spec action covers this yet;
-# the event validates the E1 clamp accounting in
+# the event validates the clamp accounting in
 # the Economy spec against reality.
 signal balance_clamped(player_id: int, balance: String, requested: int, clamped: int)
 # A player's wave finished and the wave income was
@@ -166,7 +166,7 @@ signal creep_spawned(player_id: int, level: int, creep_index: int, creep_count: 
 # for its size and race, so spawning stalls at this
 # creep and no further creeps spawn for the wave.
 # creep_index and creep_count match creep_spawned.
-# Maps to the Waves spec SpawnCreep stall, W2.
+# Maps to the Waves spec SpawnCreep stall.
 signal creep_spawn_failed(player_id: int, level: int, creep_index: int, creep_count: int)
 # A creep left a wave alive list because its tree
 # exited: it was killed, leaked, or removed.
@@ -213,7 +213,7 @@ signal game_lost(level: int, lives: float, finished: bool)
 # level is the adult creep spawn level and player_id
 # is the creep owner. Maps to the Waves spec
 # RemoveCreep spawnChild branch and the unregistered
-# alive count it raises, W3. The creator reads its
+# alive count it raises. The creator reads its
 # player id only when a subscriber listens.
 signal child_creep_created(player_id: int, level: int, kind: String)
 # A buff application reached its stacking decision
@@ -229,7 +229,7 @@ signal child_creep_created(player_id: int, level: int, kind: String)
 # was freed without being applied because the target
 # was inactive or the time was not valid. Maps to
 # the Towers spec ApplyBuff and AuraTick branches
-# and distinguishes T3, T5 and T6. The producer
+# and distinguishes the stacking outcomes. The producer
 # reads the unit ids and the active buff only when
 # a subscriber listens.
 signal buff_applied(caster_uid: int, target_uid: int, buff_type_name: String, values: Array, result: String)

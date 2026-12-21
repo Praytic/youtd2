@@ -1,0 +1,6 @@
+extends: existence
+message: "Reference findings by commit hash, not by a label like '%s'."
+level: error
+nonword: true
+tokens:
+  - '\b[CDESTW][0-9]{1,2}\b'
