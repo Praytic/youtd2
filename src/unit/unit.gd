@@ -316,6 +316,15 @@ func purge_buff(friendly: bool) -> bool:
 			break
 
 	if target_buff != null:
+		if SimBus.buff_purge_selected.has_connections():
+			SimBus.buff_purge_selected.emit(
+				get_uid(),
+				friendly,
+				_buff_list.size(),
+				_buff_list.find(target_buff),
+				target_buff.get_buff_type_name(),
+			)
+
 		target_buff.purge_buff()
 
 		return true

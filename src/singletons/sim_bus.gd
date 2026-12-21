@@ -246,6 +246,23 @@ signal buff_applied(caster_uid: int, target_uid: int, buff_type_name: String, va
 # actions. The producer reads the unit ids only
 # when a subscriber listens.
 signal buff_removed(buff_type_name: String, target_uid: int, caster_uid: int, cause: String, cleanup_done: bool)
+# A purge picked one buff from a unit buff list.
+# friendly is the side the purge asked for.
+# buff_count is the buff list length and
+# selected_index is the picked buff position in
+# that list, both read before the buff is removed,
+# so the index shows which matching buff the purge
+# took when several matched. A purge that matches
+# no buff emits nothing. Maps to the Towers spec
+# Purge action. The producer reads the index and
+# the buff type name only when a subscriber listens.
+signal buff_purge_selected(
+	target_uid: int,
+	friendly: bool,
+	buff_count: int,
+	selected_index: int,
+	buff_type_name: String,
+)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
