@@ -24,14 +24,13 @@ var _target_self: bool = false
 var _level: int = 0
 var _level_add: int = 0
 var _aura_effect: BuffType = null
-
 var _caster: Unit = null
 var _target_list: Array = []
-
 
 #########################
 ###     Built-in      ###
 #########################
+
 
 func _ready():
 	_caster.level_changed.connect(_on_caster_level_changed)
@@ -41,6 +40,7 @@ func _ready():
 #########################
 ###       Public      ###
 #########################
+
 
 # Triggers REFRESH event for buffs applied by this aura.
 func refresh():
@@ -58,7 +58,7 @@ func refresh():
 
 		if !buff_was_applied_by_this_aura:
 			continue
-		
+
 		buff._emit_refresh_event()
 
 
@@ -74,6 +74,7 @@ func get_range() -> float:
 ###      Private      ###
 #########################
 
+
 func _remove_aura_effect_from_units(unit_list: Array):
 	_remove_invalid_targets()
 
@@ -86,7 +87,7 @@ func _remove_aura_effect_from_units(unit_list: Array):
 
 func _remove_invalid_targets():
 	var invalid_list: Array = []
-	
+
 	for target in _target_list:
 		if !is_instance_valid(target):
 			invalid_list.append(target)
@@ -104,6 +105,7 @@ func _change_buff_level_to_this_aura_level(buff: Buff):
 #########################
 ###     Callbacks     ###
 #########################
+
 
 func _on_manual_timer_timeout():
 	_remove_invalid_targets()
@@ -143,7 +145,7 @@ func _on_manual_timer_timeout():
 #		which was entered first would stay on the creep,
 #		even if creep entered a stronger version of same
 #		aura.
-# 
+#
 #		NOTE: this code section needs to be duplicated from
 #		BuffType._do_stacking_behavior() because for auras
 #		this logic needs to be slightly different.
@@ -175,7 +177,7 @@ func _on_tree_exited():
 
 # Level down the aura buffs here when tower levels down.
 # Note that level changes are handled in _on_timer_timeout().
-# 
+#
 # NOTE: the way lving down is handled is a bit imperfect
 # because if there are two towers with same aura and one of
 # them levels down, then the aura will temporarily level
@@ -184,7 +186,7 @@ func _on_tree_exited():
 # better solution which doesn't break anything else.
 func _on_caster_level_changed(_level_increased: bool):
 	_remove_invalid_targets()
-	
+
 	var new_level: int = _caster.get_level()
 
 	for target in _target_list:
@@ -203,6 +205,7 @@ func _on_caster_level_changed(_level_increased: bool):
 ###       Static      ###
 #########################
 
+
 static func make(aura_id: int, object_with_buff_var: Object, caster: Unit) -> Aura:
 	var aura: Aura = Preloads.aura_scene.instantiate()
 
@@ -218,5 +221,5 @@ static func make(aura_id: int, object_with_buff_var: Object, caster: Unit) -> Au
 	if buff_type == null:
 		push_error("Failed to find buff type for aura. Buff type = %s, aura id = %d" % [buff_type_string, aura_id])
 	aura._aura_effect = buff_type
-	
+
 	return aura
