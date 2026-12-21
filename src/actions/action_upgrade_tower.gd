@@ -90,6 +90,9 @@ static func execute(action: Dictionary, player: Player, select_unit: SelectUnit)
 	)
 	Effect.set_z_index(effect, -1)
 
+	Action.emit_tower_lifecycle_action_executed(
+		player, Action.Type.UPGRADE_TOWER, Action.capture_tower_identity(upgrade_tower), preceding_tower_uid
+	)
 	Action.emit_economy_action_executed(
 		player,
 		Action.Type.UPGRADE_TOWER,

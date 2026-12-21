@@ -61,6 +61,9 @@ static func execute(action: Dictionary, player: Player, build_space: BuildSpace)
 
 	EventBus.built_a_tower.emit()
 
+	Action.emit_tower_lifecycle_action_executed(
+		player, Action.Type.BUILD_TOWER, Action.capture_tower_identity(new_tower), -1
+	)
 	Action.emit_economy_action_executed(player, Action.Type.BUILD_TOWER, tower_id, -1, balances_before)
 
 

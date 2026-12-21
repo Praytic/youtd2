@@ -304,6 +304,24 @@ signal aura_target_resolved(
 # producer reads the ids and values only when a
 # subscriber listens.
 signal aura_tick_completed(caster_uid: int, buff_type_name: String, aura_values: Array, counts: Array)
+# A tower build, upgrade, transform or sell passed
+# its verify step and ran. This is the identity part
+# of the action; economy_action_executed carries the
+# balances for the same action. tower_identity holds
+# the tower uid, tower id, tier, family and tower
+# level, in that order. For a build, upgrade or
+# transform it names the new tower after the action
+# ran. For a sell it names the sold tower as it was
+# right after verify passed, before its items drop
+# and it leaves the game, and the event still arrives
+# after the removal. preceding_uid is the tower an
+# upgrade or transform replaced, and -1 for a build
+# or a sell, where no tower is replaced. A failed
+# verify emits nothing here; the rejected economy
+# event covers it. Maps to the Towers spec Build,
+# ReplaceTower and Sell actions. Producers read the
+# identity only when a subscriber listens.
+signal tower_lifecycle_action_executed(player_id: int, action_type: int, tower_identity: Array[int], preceding_uid: int)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
