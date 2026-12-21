@@ -238,6 +238,9 @@ func _start_wave(source: String):
 
 
 func _do_game_win():
+	if SimBus.game_won.has_connections():
+		SimBus.game_won.emit(_level, _lives, _finished_the_game)
+
 	var game_is_neverending: bool = Globals.game_is_neverending()
 
 	if !game_is_neverending:
@@ -279,6 +282,9 @@ func _do_game_win():
 
 
 func _do_game_lose():
+	if SimBus.game_lost.has_connections():
+		SimBus.game_lost.emit(_level, _lives, _finished_the_game)
+
 	_finished_the_game = true
 
 #	Delete all creeps for this team

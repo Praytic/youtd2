@@ -1,11 +1,9 @@
 class_name CreepGravid extends BuffType
 
-
 const MATURED_TIME_MAX: float = 12
 const SCALE_MIN: float = 0.4
 const SCALE_MAX: float = 1.0
 const CHILD_POS_RAND_OFFSET: float = 30
-
 const CHILD_COUNT_WEIGHTS: Dictionary = {
 	2: 1.0,
 	3: 1.0,
@@ -86,12 +84,24 @@ func on_death(event: Event):
 
 	for i in range(0, child_count):
 		var child_creep: Creep = creep_scene.instantiate()
-		child_creep.set_properties(adult_path, player, adult_size, adult_armor_type, adult_race, child_health, adult_armor, adult_level)
+		child_creep.set_properties(
+			adult_path,
+			player,
+			adult_size,
+			adult_armor_type,
+			adult_race,
+			child_health,
+			adult_armor,
+			adult_level,
+		)
 
-		var random_offset: Vector2 = Vector2(Globals.synced_rng.randf_range(-1, 1) * CHILD_POS_RAND_OFFSET, Globals.synced_rng.randf_range(-1, 1) * CHILD_POS_RAND_OFFSET)
+		var random_offset: Vector2 = Vector2(
+			Globals.synced_rng.randf_range(-1, 1) * CHILD_POS_RAND_OFFSET,
+			Globals.synced_rng.randf_range(-1, 1) * CHILD_POS_RAND_OFFSET,
+		)
 		var offset_on_path: Vector2 = i * adult_move_vector.rotated(deg_to_rad(180))
 		var child_pos: Vector2 = adult_pos + random_offset + offset_on_path
-		
+
 		child_creep.set_base_mana(child_mana)
 		child_creep.set_mana(child_mana)
 		child_creep.set_position_wc3_2d(child_pos)
@@ -100,6 +110,9 @@ func on_death(event: Event):
 		child_creep.set_portal_damage_multiplier(child_portal_damage_multiplier)
 
 		Utils.add_object_to_world(child_creep)
+
+		if SimBus.child_creep_created.has_connections():
+			SimBus.child_creep_created.emit(player.get_id(), adult_level, "gravid")
 
 		WaveSpecial.apply_to_creep(adult_specials, child_creep)
 

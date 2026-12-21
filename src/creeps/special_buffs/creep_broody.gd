@@ -1,10 +1,8 @@
 class_name CreepBroody extends BuffType
 
-
 const EGG_SCALE_MIN: float = 0.6
 const EGG_SCALE_MAX: float = 1.0
 const EGG_GROW_TIME: float = 3.0
-
 const LESSER_HATCHLING_COUNT: int = 5
 const LESSER_HATCHLING_HEALTH: float = 0.02
 const LESSER_HATCHLING_SCALE: float = 0.3
@@ -31,7 +29,11 @@ func on_autocast(event: Event):
 	var autocast: Autocast = event.get_autocast_type()
 	var caster: Creep = autocast.get_caster()
 	var caster_pos: Vector2 = caster.get_position_wc3_2d()
-	var egg_effect: int = Effect.create_animated("res://src/effects/barrel.tscn", Vector3(caster_pos.x, caster_pos.y, 0), 0)
+	var egg_effect: int = Effect.create_animated(
+		"res://src/effects/barrel.tscn",
+		Vector3(caster_pos.x, caster_pos.y, 0),
+		0,
+	)
 	Effect.set_auto_destroy_enabled(egg_effect, false)
 	Effect.set_scale(egg_effect, EGG_SCALE_MIN)
 	Effect.set_color(egg_effect, Color.GREEN)
@@ -72,23 +74,47 @@ func on_autocast(event: Event):
 
 		for i in range(0, LESSER_HATCHLING_COUNT):
 			var hatchling: Creep = caster_scene.instantiate()
-			hatchling.set_properties(caster_path, player, caster_size, caster_armor_type, caster_race, hatchling_health, caster_armor, caster_level)
+			hatchling.set_properties(
+				caster_path,
+				player,
+				caster_size,
+				caster_armor_type,
+				caster_race,
+				hatchling_health,
+				caster_armor,
+				caster_level,
+			)
 
-			var random_offset: Vector2 = Vector2(Globals.synced_rng.randf_range(-1, 1) * LESSER_HATCHLING_RANDOM_OFFSET, Globals.synced_rng.randf_range(-1, 1) * LESSER_HATCHLING_RANDOM_OFFSET)
+			var random_offset: Vector2 = Vector2(
+				Globals.synced_rng.randf_range(-1, 1) * LESSER_HATCHLING_RANDOM_OFFSET,
+				Globals.synced_rng.randf_range(-1, 1) * LESSER_HATCHLING_RANDOM_OFFSET,
+			)
 			var hatchling_pos: Vector2 = caster_pos + random_offset
 			hatchling.set_position_wc3_2d(hatchling_pos)
-			
+
 			hatchling.set_portal_damage_multiplier(LESSER_HATCHLING_HEALTH)
 			hatchling._current_path_index = caster_path_index
 
 			Utils.add_object_to_world(hatchling)
-			
+
+			if SimBus.child_creep_created.has_connections():
+				SimBus.child_creep_created.emit(player.get_id(), caster_level, "broody")
+
 			hatchling.set_unit_scale(LESSER_HATCHLING_SCALE)
 	else:
 		var hatchling_health = caster_health * GREATER_HATCHLING_HEALTH
 
 		var hatchling: Creep = caster_scene.instantiate()
-		hatchling.set_properties(caster_path, player, caster_size, caster_armor_type, caster_race, hatchling_health, caster_armor, caster_level)
+		hatchling.set_properties(
+			caster_path,
+			player,
+			caster_size,
+			caster_armor_type,
+			caster_race,
+			hatchling_health,
+			caster_armor,
+			caster_level,
+		)
 
 		var hatchling_pos: Vector2 = caster_pos
 		hatchling.set_position_wc3_2d(hatchling_pos)
@@ -96,5 +122,8 @@ func on_autocast(event: Event):
 		hatchling._current_path_index = caster_path_index
 
 		Utils.add_object_to_world(hatchling)
+
+		if SimBus.child_creep_created.has_connections():
+			SimBus.child_creep_created.emit(player.get_id(), caster_level, "broody")
 
 		hatchling.set_unit_scale(GREATER_HATCHLING_SCALE)

@@ -193,6 +193,29 @@ signal creep_leaked(player_id: int, level: int, damage_to_portal: float, lives_a
 # RemoveCreep Kill branch. The killed unit computes
 # the bounty only when a subscriber listens.
 signal creep_killed(player_id: int, level: int, bounty: int, lives_after: float)
+# The team won the game: the last wave finished for
+# every player. level is the team level and lives are
+# the team lives at the win, and finished is the team
+# finished flag from before the win, so a win that
+# follows a loss reads finished true. Maps to the
+# Waves spec win branch and would catch a win that
+# follows a loss in a real trace.
+signal game_won(level: int, lives: float, finished: bool)
+# The team lost the game: the team lives reached
+# zero. The fields match game_won, with finished from
+# before the loss, so a loss that follows a win reads
+# finished true. Maps to the Waves spec lose branch.
+signal game_lost(level: int, lives: float, finished: bool)
+# A creep was created outside the wave spawner by a
+# gravid, broody or necromancer creep, so it never
+# joins a wave alive list. kind names the creating
+# special: "gravid", "broody" or "necromancer".
+# level is the adult creep spawn level and player_id
+# is the creep owner. Maps to the Waves spec
+# RemoveCreep spawnChild branch and the unregistered
+# alive count it raises, W3. The creator reads its
+# player id only when a subscriber listens.
+signal child_creep_created(player_id: int, level: int, kind: String)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 

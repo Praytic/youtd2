@@ -13,10 +13,8 @@ class_name CreepNecromancer extends BuffType
 # NOTE: this special is not affected by silence, on purpose.
 # This is how it was in the original game.
 
-
 const RAISE_DELAY: float = 2
 const RAISE_MANA_COST: float = 10
-
 
 var necromancer_aura_bt: BuffType
 
@@ -53,7 +51,7 @@ func necromancer_aura_bt_on_death(event: Event):
 	var creep_armor: float = original_creep.get_base_armor()
 	var creep_level: int = original_creep.get_spawn_level()
 	var creep_path_index: int = original_creep._current_path_index
-	
+
 	var necromancer: Creep = buff.get_caster()
 
 	await Utils.create_manual_timer(RAISE_DELAY, self).timeout
@@ -67,7 +65,7 @@ func necromancer_aura_bt_on_death(event: Event):
 		return
 
 	necromancer.subtract_mana(RAISE_MANA_COST, false)
-	
+
 	var it: Iterate = Iterate.over_units_in_range_of(null, TargetType.new(TargetType.CORPSES), creep_pos, 1000)
 
 	var corpse_for_creep: CreepCorpse = null
@@ -96,7 +94,16 @@ func necromancer_aura_bt_on_death(event: Event):
 # 	NOTE: creep specials are not carried over on purpose
 	var creep_scene: PackedScene = load(creep_scene_path)
 	var raised_creep: Creep = creep_scene.instantiate()
-	raised_creep.set_properties(creep_path, player, creep_size, creep_armor_type, creep_race, creep_health, creep_armor, creep_level)
+	raised_creep.set_properties(
+		creep_path,
+		player,
+		creep_size,
+		creep_armor_type,
+		creep_race,
+		creep_health,
+		creep_armor,
+		creep_level,
+	)
 
 	raised_creep.set_position_wc3_2d(creep_pos)
 	raised_creep._current_path_index = creep_path_index
@@ -105,6 +112,9 @@ func necromancer_aura_bt_on_death(event: Event):
 
 	Utils.add_object_to_world(raised_creep)
 
+	if SimBus.child_creep_created.has_connections():
+		SimBus.child_creep_created.emit(player.get_id(), creep_level, "necromancer")
+
 	var necromancer_pos: Vector2 = necromancer.get_position_wc3_2d()
 	var effect_on_necromancer: int = Effect.create_simple("res://src/effects/upgrade_tower.tscn", necromancer_pos)
 	Effect.set_color(effect_on_necromancer, Color.PURPLE)
@@ -112,7 +122,11 @@ func necromancer_aura_bt_on_death(event: Event):
 	var effect_on_raised_creep: int = Effect.create_simple("res://src/effects/freezing_breath_purple.tscn", creep_pos)
 	Effect.set_z_index(effect_on_raised_creep, Effect.Z_INDEX_BELOW_CREEPS)
 
-	var lightning: InterpolatedSprite = InterpolatedSprite.create_from_unit_to_unit(InterpolatedSprite.LIGHTNING, necromancer, raised_creep)
+	var lightning: InterpolatedSprite = InterpolatedSprite.create_from_unit_to_unit(
+		InterpolatedSprite.LIGHTNING,
+		necromancer,
+		raised_creep,
+	)
 	lightning.modulate = Color.PURPLE
 	lightning.set_lifetime(0.5)
 
