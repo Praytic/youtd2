@@ -10,7 +10,7 @@ extends Node2D
 # NOTE: see comments in buff_type.gd for detailed info about
 # unit events. For example, add_event_on_level_changed()
 # function.
-# 
+#
 # NOTE: if a tower is created at level greater than 0, this
 # level_changed() signal will NOT be emitted. If your tower
 # script needs to scale some values with tower level, then
@@ -32,19 +32,16 @@ signal buff_group_changed()
 signal selected_changed()
 signal hovered_changed()
 
-
 enum DamageSource {
 	Attack,
-	Spell
+	Spell,
 }
-
 enum BodyPart {
 	OVERHEAD,
 	HEAD,
 	CHEST,
-	ORIGIN
+	ORIGIN,
 }
-
 
 const REGEN_PERIOD: float = 1.0
 
@@ -55,7 +52,6 @@ var _unit_sprite: Node2D = null
 var _unit_sprite_parent: Node2D = null
 var _unit_selection_outline_parent: Node2D = null
 var _sprite_dimensions: Vector2 = Vector2(100, 100)
-
 # NOTE: userInt/userInt2/... in JASS
 var user_int: int = 0
 var user_int2: int = 0
@@ -63,7 +59,6 @@ var user_int3: int = 0
 var user_real: float = 0.0
 var user_real2: float = 0.0
 var user_real3: float = 0.0
-
 # NOTE: crit bonus in terms of number of crits. The logic is
 # different for attack vs spell. For attack crits, the bonus
 # is applied only to normal tower attacks. Bonus is not
@@ -78,7 +73,6 @@ var user_real3: float = 0.0
 var _bonus_crit_count_for_next_attack: int = 0
 var _bonus_crit_ratio_for_next_attack: float = 0.0
 var _bonus_crit_count_for_next_spell: int = 0
-
 var _level: int = 0
 var _buff_map: Dictionary
 var _buff_list: Array[Buff] = []
@@ -119,11 +113,8 @@ var _uid: int = 0
 # NOTE: up axis is positive z, down axis is negative z.
 var _position_wc3: Vector3
 var _total_stun_duration: float = 0.0
-
 var _selection_indicator: Node = null
 var _unit_selection_outline: Node = null
-
-
 # NOTE: logic for default values is the following. If
 # property is multiplied, then it's default is 1.0 so that
 # by default it doesn't change anything. If property is
@@ -198,14 +189,14 @@ var _mod_value_map: Dictionary = {
 	ModificationType.enm.MOD_DMG_FROM_ICE: 1.0,
 	ModificationType.enm.MOD_DMG_FROM_STORM: 1.0,
 	ModificationType.enm.MOD_DMG_FROM_IRON: 1.0,
-	
+
 	ModificationType.enm.MOD_DMG_TOTAL_MULTIPLIER: 1.0,
 }
-
 
 #########################
 ###     Built-in      ###
 #########################
+
 
 func _init():
 	for mod_type in ModificationType.enm.values():
@@ -233,7 +224,7 @@ func _ready():
 	_selection_indicator.hide()
 	_selection_indicator.z_index = -1
 	add_child(_selection_indicator)
-	
+
 	var regen_timer: ManualTimer = ManualTimer.new()
 	regen_timer.one_shot = false
 	regen_timer.wait_time = REGEN_PERIOD
@@ -263,6 +254,7 @@ func _ready():
 #########################
 ###       Public      ###
 #########################
+
 
 func get_buff_list() -> Array[Buff]:
 	return _buff_list
@@ -536,19 +528,41 @@ func do_spell_damage(target: Unit, damage: float, crit_ratio: float) -> bool:
 	var is_main_target: bool = false
 	var emit_damage_event: bool = false
 
-	var killed_unit: bool = _do_damage(target, damage_total, crit_ratio, DamageSource.Spell, is_main_target, emit_damage_event)
+	var killed_unit: bool = _do_damage(
+		target,
+		damage_total,
+		crit_ratio,
+		DamageSource.Spell,
+		is_main_target,
+		emit_damage_event,
+	)
 
 	return killed_unit
 
 
 # NOTE: unit.doAttackDamage() in JASS
-func do_attack_damage(target: Unit, damage_base: float, crit_ratio: float, crit_count: int = -1, is_main_target: bool = false, emit_damage_event: bool = false):
+func do_attack_damage(
+	target: Unit,
+	damage_base: float,
+	crit_ratio: float,
+	crit_count: int = -1,
+	is_main_target: bool = false,
+	emit_damage_event: bool = false,
+):
 	var attack_type: AttackType.enm = get_attack_type()
 	do_custom_attack_damage(target, damage_base, crit_ratio, attack_type, crit_count, is_main_target, emit_damage_event)
 
 
 # NOTE: unit.doCustomAttackDamage() in JASS
-func do_custom_attack_damage(target: Unit, damage_base: float, crit_ratio: float, attack_type: AttackType.enm, crit_count: int = -1, is_main_target: bool = false, emit_damage_event: bool = false):
+func do_custom_attack_damage(
+	target: Unit,
+	damage_base: float,
+	crit_ratio: float,
+	attack_type: AttackType.enm,
+	crit_count: int = -1,
+	is_main_target: bool = false,
+	emit_damage_event: bool = false,
+):
 	var armor_mod: float = 1.0 - target.get_current_armor_damage_reduction()
 	var received_mod: float = target.get_prop_atk_damage_received()
 
@@ -559,7 +573,16 @@ func do_custom_attack_damage(target: Unit, damage_base: float, crit_ratio: float
 	if target.is_immune() && deals_no_damage_to_immune:
 		damage = 0
 
-	_do_damage(target, damage, crit_ratio, DamageSource.Attack, is_main_target, emit_damage_event, attack_type, crit_count)
+	_do_damage(
+		target,
+		damage,
+		crit_ratio,
+		DamageSource.Attack,
+		is_main_target,
+		emit_damage_event,
+		attack_type,
+		crit_count,
+	)
 
 
 # NOTE: sides_ratio parameter specifies how much less damage
@@ -567,7 +590,7 @@ func do_custom_attack_damage(target: Unit, damage_base: float, crit_ratio: float
 # circle. For example, if sides_ratio is set to 0.3 then
 # units on the sides will receive 30% less damage than those
 # in the center.
-# 
+#
 # NOTE: unit.doAttackDamageAoEUnit() in JASS
 func do_attack_damage_aoe_unit(target: Unit, radius: float, damage: float, crit_ratio: float, sides_ratio: float):
 	var aoe_center: Vector2 = target.get_position_wc3_2d()
@@ -641,7 +664,11 @@ func add_stun():
 	_stun_count += 1
 
 	if stun_started:
-		_stun_effect_id = Effect.create_simple_at_unit_attached("res://src/effects/stun_visual.tscn", self, Unit.BodyPart.OVERHEAD)
+		_stun_effect_id = Effect.create_simple_at_unit_attached(
+			"res://src/effects/stun_visual.tscn",
+			self,
+			Unit.BodyPart.OVERHEAD,
+		)
 		Effect.set_auto_destroy_enabled(_stun_effect_id, false)
 
 
@@ -649,7 +676,7 @@ func remove_stun():
 	_stun_count -= 1
 
 	var stun_ended: bool = _stun_count == 0
-	
+
 	if stun_ended:
 		Effect.destroy_effect(_stun_effect_id)
 		_stun_effect_id = -1
@@ -666,7 +693,7 @@ func remove_ethereal():
 # Returns the amount of mana that was actually subtracted.
 # NOTE: unit.subtractMana() in JASS
 func subtract_mana(amount: float, subtract_if_not_enough: bool) -> float:
-	var enough_mana: bool = _mana >= amount 
+	var enough_mana: bool = _mana >= amount
 
 	if enough_mana:
 		var new_mana: float = clampf(_mana - amount, 0.0, _mana)
@@ -678,7 +705,7 @@ func subtract_mana(amount: float, subtract_if_not_enough: bool) -> float:
 			set_mana(0)
 		else:
 			return 0
-	
+
 	return 0
 
 
@@ -689,6 +716,7 @@ func get_selection_outline() -> Node2D:
 #########################
 ###      Private      ###
 #########################
+
 
 func _setup_selection_signals(selection_area: Area2D):
 	selection_area.mouse_entered.connect(_on_selection_area_mouse_entered)
@@ -745,17 +773,17 @@ func _change_experience(amount: float) -> float:
 
 	var level_has_changed: bool = new_level != old_level
 	var level_increased: bool = new_level > old_level
-	
+
 	if level_has_changed:
 		set_level(new_level)
-		
+
 #		NOTE: it is important to emit level_changed() signal
 #		multiple times if level has changed by more than 1.
 #		Some tower logic depend on this behavior.
 		var level_change_amount: int = absi(new_level - old_level)
 		for i in range(0, level_change_amount):
 			level_changed.emit(level_increased)
-		
+
 		EventBus.unit_leveled_up.emit()
 
 	var sign_string: String
@@ -777,7 +805,11 @@ func _change_experience(amount: float) -> float:
 		var effect_id: int = Effect.create_simple_at_unit("res://src/effects/level_up.tscn", self)
 		var effect_scale: float = max(_sprite_dimensions.x, _sprite_dimensions.y) / Constants.LEVEL_UP_EFFECT_SIZE
 		Effect.set_scale(effect_id, effect_scale)
-		var stomp_effect: int = Effect.create_simple_at_unit("res://src/effects/warstomp_caster.tscn", self, Unit.BodyPart.ORIGIN)
+		var stomp_effect: int = Effect.create_simple_at_unit(
+			"res://src/effects/warstomp_caster.tscn",
+			self,
+			Unit.BodyPart.ORIGIN,
+		)
 		Effect.set_z_index(stomp_effect, Effect.Z_INDEX_BELOW_TOWERS)
 		Effect.set_color(stomp_effect, Color.BROWN)
 
@@ -791,7 +823,13 @@ func _change_experience(amount: float) -> float:
 	return actual_change
 
 
-func _add_floating_text_for_damage(damage: float, crit_count: int, damage_source: DamageSource, is_main_target: bool, target: Unit):
+func _add_floating_text_for_damage(
+	damage: float,
+	crit_count: int,
+	damage_source: DamageSource,
+	is_main_target: bool,
+	target: Unit,
+):
 	var damage_color: Color
 	var damage_text: String = str(floori(damage))
 
@@ -801,13 +839,13 @@ func _add_floating_text_for_damage(damage: float, crit_count: int, damage_source
 #	abilities.
 	if crit_count > 0 && roundi(damage) == 0:
 		return
-	
+
 	match damage_source:
-		DamageSource.Attack: 
+		DamageSource.Attack:
 			damage_color = Color.RED
 		DamageSource.Spell:
 			damage_color = Color.SKY_BLUE
-	
+
 	var is_critical: bool = crit_count > 0
 
 	for i in range(0, crit_count):
@@ -825,7 +863,7 @@ func _add_floating_text_for_damage(damage: float, crit_count: int, damage_source
 	var floating_text_should_be_shown: bool = show_all_damage_numbers || (damage_source == DamageSource.Attack && is_critical && is_main_target) || (damage_source == DamageSource.Spell && is_critical)
 	if !floating_text_should_be_shown:
 		return
-	
+
 	get_player().display_floating_text_x_2(damage_text, text_origin_unit, damage_color, 0, 0, 1.0, 0, 50)
 
 
@@ -851,7 +889,7 @@ func _generate_crit_count(bonus_multicrit: float, bonus_chance: float) -> int:
 	var current_crit_chance: float = get_prop_atk_crit_chance() + bonus_chance
 
 	var crit_count: int = 0
-	
+
 	for _i in range(multicrit_count_max):
 		var capped_crit_chance: float = min(current_crit_chance, Constants.ATK_CRIT_CHANCE_CAP)
 		var is_critical: bool = Utils.rand_chance(Globals.synced_rng, capped_crit_chance)
@@ -884,7 +922,16 @@ func _calc_attack_multicrit_from_crit_count(crit_count: int, bonus_damage: float
 	return total_crit_damage
 
 
-func _do_damage(target: Unit, damage_base: float, crit_ratio: float, damage_source: DamageSource, is_main_target: bool, emit_damage_event: bool = false, attack_type: AttackType.enm = get_attack_type(), crit_count: int = -1) -> bool:
+func _do_damage(
+	target: Unit,
+	damage_base: float,
+	crit_ratio: float,
+	damage_source: DamageSource,
+	is_main_target: bool,
+	emit_damage_event: bool = false,
+	attack_type: AttackType.enm = get_attack_type(),
+	crit_count: int = -1,
+) -> bool:
 	if !target is Creep:
 		push_error("Attempted to deal damage to a unit which is not a creep: %s. Can deal damage only to creeps." % target)
 
@@ -898,6 +945,7 @@ func _do_damage(target: Unit, damage_base: float, crit_ratio: float, damage_sour
 	if crit_count == -1:
 		crit_count = _derive_crit_count_from_crit_ratio(crit_ratio, damage_source)
 
+
 	var target_size: CreepSize.enm = target.get_size()
 	var size_mod: float = get_damage_to_size(target_size)
 	var creep_category: CreepCategory.enm = target.get_category()
@@ -905,9 +953,8 @@ func _do_damage(target: Unit, damage_base: float, crit_ratio: float, damage_sour
 	var armor_type: ArmorType.enm = target.get_armor_type()
 	var armor_type_mod: float = AttackType.get_damage_against(attack_type, armor_type)
 	var spell_damage_multiplier: float = ArmorType.get_spell_damage_taken(armor_type)
-
 	var damage: float = damage_base * size_mod * category_mod
-	
+
 	if self is Tower:
 		var tower: Tower = self as Tower
 		var element: Element.enm = tower.get_element()
@@ -921,7 +968,6 @@ func _do_damage(target: Unit, damage_base: float, crit_ratio: float, damage_sour
 # 	Immune creeps take 0 damage from spells
 	if damage_source == DamageSource.Spell && target.is_immune():
 		damage = 0
-
 	var damage_before_damage_event: float = damage
 
 #	NOTE: emit_damage_event arg is true only for tower
@@ -943,12 +989,9 @@ func _do_damage(target: Unit, damage_base: float, crit_ratio: float, damage_sour
 #	damage ***AFTER*** the onDamage event, so there is no
 #	need to care about it in this trigger."
 	damage *= crit_ratio
-	
 	var total_damage_multiplier: float = get_total_damage_multiplier()
 	damage *= total_damage_multiplier
-
 	var damage_before_damaged_event: float = damage
-
 	var attacker: Unit = self
 
 	if attacker is Tower:
@@ -962,7 +1005,6 @@ func _do_damage(target: Unit, damage_base: float, crit_ratio: float, damage_sour
 # 		NOTE: update damage value because it could've been
 # 		altered by event handlers of target's "damaged" event
 		damage = damaged_event.damage
-
 	var damage_is_in_bounds: bool = Constants.DAMAGE_MIN <= damage && damage <= Constants.DAMAGE_MAX
 
 	if !damage_is_in_bounds:
@@ -972,51 +1014,47 @@ func _do_damage(target: Unit, damage_base: float, crit_ratio: float, damage_sour
 			push_error("Tower id = %d" % attacker.get_id())
 
 		damage = clampf(damage, Constants.DAMAGE_MIN, Constants.DAMAGE_MAX)
-	
+
 	_damage_dealt_total += damage
-	
 	var wave_level: int = target.get_spawn_level()
-	
+
 	# initialize all maps at once on first damage instance to wave_level
 	if !_damage_dealt_to_wave_map.has(wave_level):
 		_damage_dealt_to_wave_map[wave_level] = 0
 		_spell_damage_dealt_to_wave_map[wave_level] = 0
 		_attack_damage_dealt_to_wave_map[wave_level] = 0
-		
-		
+
+
 	_damage_dealt_to_wave_map[wave_level] += damage
-	
+
 	if damage_source == DamageSource.Spell:
 		# re-init as safety fallback
 		if !_spell_damage_dealt_to_wave_map.has(wave_level):
 			_spell_damage_dealt_to_wave_map[wave_level] = 0
-		
+
 		_spell_damage_dealt += damage
 		_spell_damage_dealt_to_wave_map[wave_level] += damage
-		
+
 	if damage_source == DamageSource.Attack:
 		# re-init as safety fallback
 		if !_attack_damage_dealt_to_wave_map.has(wave_level):
 			_attack_damage_dealt_to_wave_map[wave_level] = 0
-			
+
 		_attack_damage_dealt += damage
 		_attack_damage_dealt_to_wave_map[wave_level] += damage
 
 	if damage > _best_hit:
 		_best_hit = damage
-
 	var health_before_damage: float = target.get_health()
 	target.set_health(health_before_damage - damage)
 
 	CombatLog.log_damage(self, target, damage_source, damage, crit_count)
-
 #	NOTE: round damage to avoid floating point precision
 #	desyncs in multiplayer
 	var rounded_damage: float = floor(damage)
 	get_player().add_to_total_damage(rounded_damage)
 
 	_add_floating_text_for_damage(damage, crit_count, damage_source, is_main_target, target)
-
 	var health_after_damage: float = target.get_health()
 	var damage_killed_unit: bool = health_before_damage > 0 && health_after_damage <= 0
 
@@ -1043,16 +1081,26 @@ func _killed_by_unit(caster: Unit):
 	if creep != null:
 		var creep_size: CreepSize.enm = creep.get_size_including_challenge_sizes()
 		var item_drop_roll_count: int = CreepSize.get_item_drop_roll_count(creep_size)
-		
+
 		if Config.always_drop_items():
 			item_drop_roll_count = 1
 			item_chance = 1.0
-		
+
 		for i in range(0, item_drop_roll_count):
 			var item_dropped: bool = Utils.rand_chance(Globals.synced_rng, item_chance)
 
 			if item_dropped:
 				creep.drop_item(caster, true)
+
+	if creep != null && SimBus.creep_killed.has_connections():
+		var bounty: int = 0
+
+		if caster != null:
+			bounty = caster._get_bounty_for_target(self)
+
+		var player: Player = get_player()
+		var lives_after: float = player.get_team().get_lives_percent()
+		SimBus.creep_killed.emit(player.get_id(), creep.get_spawn_level(), bounty, lives_after)
 
 	remove_from_game()
 
@@ -1060,7 +1108,7 @@ func _killed_by_unit(caster: Unit):
 # Called when unit kills target unit
 func _accept_kill(target: Unit):
 	CombatLog.log_kill(self, target)
-	
+
 	var experience_gained: float = _get_experience_for_target(target)
 	_change_experience(experience_gained)
 
@@ -1085,7 +1133,7 @@ func _add_buff_internal(buff: Buff):
 	_buff_list.append(buff)
 	var buff_modifier: Modifier = buff.get_modifier()
 	_apply_modifier(buff_modifier, buff.get_level(), 1)
-	
+
 	buff_list_changed.emit()
 
 
@@ -1128,7 +1176,7 @@ func _setup_unit_sprite(sprite_node: Node2D, sprite_parent_node: Node2D, outline
 		_unit_sprite_parent.queue_free()
 	if _unit_selection_outline_parent != null:
 		_unit_selection_outline_parent.queue_free()
-	
+
 	_unit_sprite = sprite_node
 	_unit_sprite_parent = sprite_parent_node
 
@@ -1223,6 +1271,7 @@ func _get_prop_with_diminishing_returns(type: ModificationType.enm) -> float:
 ###     Callbacks     ###
 #########################
 
+
 func _on_regen_timer_timeout():
 	var mana_regen: float = get_overall_mana_regen()
 	set_mana(_mana + mana_regen)
@@ -1234,6 +1283,7 @@ func _on_regen_timer_timeout():
 #########################
 ### Setters / Getters ###
 #########################
+
 
 func get_target_bitmask() -> int:
 	return _target_bitmask
@@ -1259,7 +1309,7 @@ func get_autocast_list() -> Array[Autocast]:
 # instance since multiplayer isn't implemented. Also, the
 # name isn't "get_player()" because that is already a
 # function of Node class.
-# 
+#
 # NOTE: unit.getOwner() in JASS
 # Node.get_owner() is a built-in godot f-n
 func get_player() -> Player:
@@ -1268,7 +1318,7 @@ func get_player() -> Player:
 
 func belongs_to_local_player() -> bool:
 	var result: bool = _player == PlayerManager.get_local_player()
-	
+
 	return result
 
 
@@ -1379,7 +1429,7 @@ func set_z(z: float):
 # cause incorrect results.
 func get_body_part_position(body_part: Unit.BodyPart) -> Vector3:
 	var origin_pos: Vector3 = get_position_wc3()
-	
+
 	if _visual_node == null:
 		print_debug("No visual node defined")
 
@@ -1401,7 +1451,7 @@ func get_body_part_offset(body_part: Unit.BodyPart) -> Vector2:
 		BodyPart.HEAD: return Vector2(0, -sprite_height * 0.75)
 		BodyPart.CHEST: return Vector2(0, -sprite_height * 0.5)
 		BodyPart.ORIGIN: return Vector2.ZERO
-	
+
 	return Vector2.ZERO
 
 
@@ -1428,97 +1478,125 @@ func get_visual_node() -> Node2D:
 func get_prop_buff_duration() -> float:
 	return _get_prop_with_diminishing_returns(ModificationType.enm.MOD_BUFF_DURATION)
 
+
 # NOTE: "getProp_DebuffDuration()" in JASS
 func get_prop_debuff_duration() -> float:
 	return _get_prop_with_diminishing_returns(ModificationType.enm.MOD_DEBUFF_DURATION)
+
 
 # NOTE: "getProp_AtkCritChance()" in JASS
 func get_prop_atk_crit_chance() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_ATK_CRIT_CHANCE])
 
+
 # NOTE: "getProp_AtkCritDamage()" in JASS
 func get_prop_atk_crit_damage() -> float:
 	return max(1.0, _mod_value_map[ModificationType.enm.MOD_ATK_CRIT_DAMAGE])
+
 
 # NOTE: "getProp_BountyReceived()" in JASS
 func get_prop_bounty_received() -> float:
 	return _get_prop_with_diminishing_returns(ModificationType.enm.MOD_BOUNTY_RECEIVED)
 
+
 # NOTE: "getProp_BountyGranted()" in JASS
 func get_prop_bounty_granted() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_BOUNTY_GRANTED])
+
 
 # NOTE: "getProp_ExpReceived()" in JASS
 func get_prop_exp_received() -> float:
 	return _get_prop_with_diminishing_returns(ModificationType.enm.MOD_EXP_RECEIVED)
 
+
 # NOTE: "getProp_ExpGranted()" in JASS
 func get_prop_exp_granted() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_EXP_GRANTED])
 
+
 func get_damage_to_air() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_DMG_TO_AIR])
+
 
 func get_damage_to_boss() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_DMG_TO_BOSS])
 
+
 func get_damage_to_mass() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_DMG_TO_MASS])
+
 
 func get_damage_to_normal() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_DMG_TO_NORMAL])
 
+
 func get_damage_to_champion() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_DMG_TO_CHAMPION])
+
 
 func get_damage_to_undead() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_DMG_TO_UNDEAD])
 
+
 func get_damage_to_humanoid() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_DMG_TO_HUMANOID])
+
 
 func get_damage_to_challenge() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_DMG_TO_CHALLENGE])
 
+
 func get_damage_to_nature() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_DMG_TO_NATURE])
+
 
 func get_damage_to_magic() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_DMG_TO_MAGIC])
 
+
 func get_damage_to_orc() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_DMG_TO_ORC])
+
 
 func get_item_drop_ratio() -> float:
 	return _get_prop_with_diminishing_returns(ModificationType.enm.MOD_ITEM_CHANCE_ON_KILL)
 
+
 func get_item_quality_ratio() -> float:
 	return _get_prop_with_diminishing_returns(ModificationType.enm.MOD_ITEM_QUALITY_ON_KILL)
+
 
 func get_item_drop_ratio_on_death() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_ITEM_CHANCE_ON_DEATH])
 
+
 func get_item_quality_ratio_on_death() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_ITEM_QUALITY_ON_DEATH])
+
 
 # NOTE: "getProp_TriggerChances()" in JASS
 func get_prop_trigger_chances() -> float:
 	return _get_prop_with_diminishing_returns(ModificationType.enm.MOD_TRIGGER_CHANCES)
 
+
 func get_prop_multicrit_count() -> int:
 	return int(max(0, _mod_value_map[ModificationType.enm.MOD_MULTICRIT_COUNT]))
+
 
 # NOTE: "getProp_SpellDmgDealt()" in JASS
 func get_prop_spell_damage_dealt() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_SPELL_DAMAGE_DEALT])
 
+
 # NOTE: "getProp_SpellDmgReceived()" in JASS
 func get_prop_spell_damage_received() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_SPELL_DAMAGE_RECEIVED])
 
+
 # NOTE: "getProp_SpellCritChance()" in JASS
 func get_spell_crit_chance() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_SPELL_CRIT_CHANCE])
+
 
 # NOTE: "getProp_SpellCritDamage()" in JASS
 func get_spell_crit_damage() -> float:
@@ -1530,15 +1608,15 @@ func get_spell_crit_damage() -> float:
 # used. So if attack speed is -50% it would show as "-50%"
 # in tower details but would actually by clamped to the min
 # value (20%).
-# 
+#
 # Changed it so that both displayed and actually used values
 # are clamped.
-# 
+#
 # NOTE: in original youtd, this f-n returns a value which
 # starts from 0%. In youtd2, this f-n returns a value which
 # starts from 100%. Keep this in mind when
 # translating/comparing original JASS tower scripts.
-# 
+#
 # NOTE: "getProp_Attackspeed()" in JASS
 func get_attack_speed_modifier() -> float:
 	var attack_speed_mod: float = _mod_value_map[ModificationType.enm.MOD_ATTACKSPEED]
@@ -1550,24 +1628,30 @@ func get_attack_speed_modifier() -> float:
 func get_level() -> int:
 	return _level
 
+
 func is_silenced() -> bool:
 	return _silence_count > 0
 
+
 func is_stunned() -> bool:
 	return _stun_count > 0
+
 
 # Returns the total amount of time that this unit was
 # stunned for during it's lifetime.
 func get_total_stun_duration() -> float:
 	return _total_stun_duration
 
+
 # NOTE: unit.isBanished() in JASS
 func is_ethereal() -> bool:
 	return _ethereal_count > 0
 
+
 # NOTE: overriden in Tower and Creep subclasses
 func is_in_combat() -> bool:
 	return false
+
 
 # NOTE: unit.getBuffOfType() in JASS
 func get_buff_of_type(buff_type: BuffType) -> Buff:
@@ -1579,7 +1663,7 @@ func get_buff_of_type(buff_type: BuffType) -> Buff:
 
 # NOTE: this f-n is not implemented, see comment for
 # BuffType.set_stacking_group() for reason.
-# 
+#
 # NOTE: unit.getBuffOfGroup() in JASS
 # func get_buff_of_group(stacking_group: String) -> Buff:
 #	return null
@@ -1599,15 +1683,19 @@ func set_base_mana(base_mana: float):
 func get_base_mana() -> float:
 	return _base_mana
 
+
 func get_base_mana_bonus() -> float:
 	return _mod_value_map[ModificationType.enm.MOD_MANA]
+
 
 func get_base_mana_bonus_percent() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_MANA_PERC])
 
+
 # NOTE: "GetUnitState(unit, UNIT_STATE_MAX_MANA)" in JASS
 func get_overall_mana() -> float:
 	return max(0, (get_base_mana() + get_base_mana_bonus()) * get_base_mana_bonus_percent())
+
 
 # Returns current percentage of mana
 func get_mana_ratio() -> float:
@@ -1620,16 +1708,20 @@ func get_mana_ratio() -> float:
 func set_base_mana_regen(base_mana_regen: float):
 	_base_mana_regen = base_mana_regen
 
+
 func get_base_mana_regen() -> float:
 	return _base_mana_regen
+
 
 # NOTE: "getProp_ManaRegBonus()" in JASS
 func get_base_mana_regen_bonus() -> float:
 	return _mod_value_map[ModificationType.enm.MOD_MANA_REGEN]
 
+
 # NOTE: "getProp_ManaRegPercBonus()" in JASS
 func get_base_mana_regen_bonus_percent() -> float:
 	return _mod_value_map[ModificationType.enm.MOD_MANA_REGEN_PERC]
+
 
 # NOTE: regen values can be negative - this is on purpose.
 # If regen is negative, then unit will start losing mana.
@@ -1644,7 +1736,7 @@ func get_damage_done() -> float:
 	var overall_health: float = get_overall_health()
 	var lowest_health_ratio: float = Utils.divide_safe(_lowest_health, overall_health)
 	var damage_done: float = 1.0 - lowest_health_ratio
-	
+
 	return damage_done
 
 
@@ -1668,18 +1760,23 @@ func set_health_over_max(new_health: float):
 func get_health() -> float:
 	return _health
 
+
 func get_base_health() -> float:
 	return _base_health
+
 
 func set_base_health(value: float):
 	_base_health = value
 	_lowest_health = value
 
+
 func get_base_health_bonus() -> float:
 	return _mod_value_map[ModificationType.enm.MOD_HP]
 
+
 func get_base_health_bonus_percent() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_HP_PERC])
+
 
 # NOTE: do not allow max hp to go below 1 because that
 # doesn't make sense and the combat system won't work
@@ -1687,6 +1784,7 @@ func get_base_health_bonus_percent() -> float:
 # NOTE: analog of GetUnitState(unit, UNIT_STATE_MAX_LIFE) in JASS
 func get_overall_health() -> float:
 	return max(1, (get_base_health() + get_base_health_bonus()) * get_base_health_bonus_percent())
+
 
 # Returns current percentage of health
 # NOTE: unit.getLifePercent() in JASS
@@ -1696,20 +1794,25 @@ func get_health_ratio() -> float:
 
 	return ratio
 
+
 func get_base_health_regen() -> float:
 	return _base_health_regen
+
 
 func get_base_health_regen_bonus() -> float:
 	return _mod_value_map[ModificationType.enm.MOD_HP_REGEN]
 
+
 func get_base_health_regen_bonus_percent() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_HP_REGEN_PERC])
+
 
 # NOTE: regen values can be negative - this is on purpose.
 # If regen is negative, then unit will start losing health.
 # This is how it works in original game.
 func get_overall_health_regen() -> float:
 	return (get_base_health_regen() + get_base_health_regen_bonus()) * get_base_health_regen_bonus_percent()
+
 
 func get_prop_move_speed() -> float:
 	var base_value: float = _mod_value_map[ModificationType.enm.MOD_MOVESPEED]
@@ -1726,11 +1829,14 @@ func get_prop_move_speed() -> float:
 func get_prop_move_speed_absolute() -> float:
 	return _mod_value_map[ModificationType.enm.MOD_MOVESPEED_ABSOLUTE]
 
+
 func get_base_movespeed() -> float:
 	return Constants.DEFAULT_MOVE_SPEED
 
+
 func get_prop_atk_damage_received() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_ATK_DAMAGE_RECEIVED])
+
 
 func get_display_name() -> String:
 	return "Generic Unit"
@@ -1782,17 +1888,22 @@ func set_selected(selected_arg: bool):
 	_selected = selected_arg
 	selected_changed.emit()
 
+
 func get_base_damage_bonus() -> float:
 	return _mod_value_map[ModificationType.enm.MOD_DAMAGE_BASE]
+
 
 func get_base_damage_bonus_percent() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_DAMAGE_BASE_PERC])
 
+
 func get_damage_add() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_DAMAGE_ADD])
 
+
 func get_damage_add_percent() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_DAMAGE_ADD_PERC])
+
 
 func get_current_armor_damage_reduction() -> float:
 	var armor: float = get_overall_armor()
@@ -1811,27 +1922,35 @@ func get_current_armor_damage_reduction() -> float:
 
 	return reduction
 
+
 # NOTE: analog of GetUnitState(unit, UNIT_STATE_MANA) in JASS
 func get_mana() -> float:
 	return _mana
 
+
 func set_base_armor(value: float):
 	_base_armor = value
+
 
 func get_base_armor() -> float:
 	return _base_armor
 
+
 func get_base_armor_bonus() -> float:
 	return _mod_value_map[ModificationType.enm.MOD_ARMOR]
+
 
 func get_base_armor_bonus_percent() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_ARMOR_PERC])
 
+
 func get_overall_armor() -> float:
 	return max(0, (get_base_armor() + get_base_armor_bonus()) * get_base_armor_bonus_percent())
 
+
 func get_overall_armor_bonus() -> float:
 	return (get_base_armor() + get_base_armor_bonus()) * get_base_armor_bonus_percent() - get_base_armor()
+
 
 func get_dps_bonus() -> float:
 	return _mod_value_map[ModificationType.enm.MOD_DPS_ADD]
@@ -1859,11 +1978,14 @@ func get_damage_to_size(creep_size: CreepSize.enm) -> float:
 
 	return damage_mod
 
+
 func get_total_damage_multiplier() -> float:
 	return max(0, _mod_value_map[ModificationType.enm.MOD_DMG_TOTAL_MULTIPLIER])
 
+
 func get_attack_type() -> AttackType.enm:
 	return AttackType.enm.PHYSICAL
+
 
 func get_exp() -> float:
 	return _experience_centi / 100.0

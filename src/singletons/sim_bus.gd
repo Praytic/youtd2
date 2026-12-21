@@ -177,6 +177,22 @@ signal creep_spawn_failed(player_id: int, level: int, creep_index: int, creep_co
 # Waves spec RemoveCreep action for registered
 # creeps and to the wave finish it can cause.
 signal creep_removed(level: int, alive_count: int, wave_state: int)
+# A creep reached the portal and leaked: it dealt
+# damage_to_portal to the portal and the team lives
+# fell to lives_after. level is the creep spawn
+# level and player_id is the creep owner. Maps to
+# the Waves spec RemoveCreep Leak branch. The creep
+# reads the team lives only when a subscriber
+# listens.
+signal creep_leaked(player_id: int, level: int, damage_to_portal: float, lives_after: float)
+# A creep was killed by a unit and the killer was
+# granted bounty gold for it. level is the creep
+# spawn level, player_id is the creep owner and
+# lives_after is the team lives at the kill, which
+# a kill does not change. Maps to the Waves spec
+# RemoveCreep Kill branch. The killed unit computes
+# the bounty only when a subscriber listens.
+signal creep_killed(player_id: int, level: int, bounty: int, lives_after: float)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 

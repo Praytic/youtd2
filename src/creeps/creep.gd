@@ -1,20 +1,15 @@
 class_name Creep
 extends Unit
 
-
 signal moved(delta)
 
-
 const HEIGHT_TWEEN_FAST_FORWARD_DELTA: float = 100.0
-
 # NOTE: need to limit size of selection visual so that creep
 # selection visual doesn't clip into floor2 tiles.
 const MAX_SELECTION_VISUAL_SIZE: float = 120.0
-
 const slow_run_animations: Array[String] = ["slow_run_E", "slow_run_S", "slow_run_W", "slow_run_N"]
 const fly_animations: Array[String] = ["fly_E", "fly_SE", "fly_S", "fly_SW", "fly_W", "fly_NW", "fly_N", "fly_NE"]
 const death_animations: Array[String] = ["death_E", "death_S", "death_W", "death_N"]
-
 
 var _path: Path2D
 var _size: CreepSize.enm
@@ -28,7 +23,6 @@ var _target_height: float = 0.0
 var _height_change_speed: float = 0.0
 var _portal_damage_multiplier: float = 1.0
 
-
 # NOTE: need to use @onready for these variables instead of
 # @export because export vars cause null errors in HTML5
 # build, for some reason.
@@ -38,16 +32,16 @@ var _portal_damage_multiplier: float = 1.0
 @onready var _selection_area: Area2D = $Visual/SelectionArea
 @onready var _sprite_parent: Node2D = $Visual/SpriteParent
 
-
 #########################
 ###     Built-in      ###
 #########################
+
 
 func _ready():
 	super()
 
 	GroupManager.add("creeps", self, get_uid())
-	
+
 	var max_health = get_overall_health()
 	_health_bar.set_max(max_health)
 	_health_bar.set_min(0.0)
@@ -58,9 +52,9 @@ func _ready():
 		var air_creep_z: float = 2 * Constants.TILE_SIZE_WC3
 		set_z(air_creep_z)
 		_target_height = air_creep_z
-	
+
 	_setup_selection_signals(_selection_area)
-	
+
 	_set_visual_node(_visual)
 	var outline_thickness: float = _get_outline_thickness()
 	_setup_unit_sprite(_sprite, _sprite_parent, outline_thickness)
@@ -82,7 +76,7 @@ func _ready():
 
 func update(delta: float):
 	super.update(delta)
-	
+
 	if !is_stunned():
 		_move(delta)
 
@@ -118,8 +112,18 @@ func update(delta: float):
 ###       Public      ###
 #########################
 
+
 # NOTE: should be called once when creating the creep
-func set_properties(path: Path2D, player: Player, size: CreepSize.enm, armor_type: ArmorType.enm, race, health: float, armor: float, level: int):
+func set_properties(
+	path: Path2D,
+	player: Player,
+	size: CreepSize.enm,
+	armor_type: ArmorType.enm,
+	race,
+	health: float,
+	armor: float,
+	level: int,
+):
 	set_player(player)
 	_path = path
 	_size = size
@@ -168,7 +172,7 @@ func get_score(difficulty: Difficulty.enm, game_length: int, game_mode: GameMode
 	var damage_done: float = get_damage_done()
 	var size_multiplier: float = CreepSize.get_score_multiplier(_size)
 	var score: float = damage_done * (_spawn_level / 8 + 1) * settings_multiplier * size_multiplier
-	
+
 	return score
 
 
@@ -212,7 +216,7 @@ func get_damage_to_portal() -> float:
 func move_to_point(point: Vector2):
 	var curve: Curve2D = _path.curve
 
-	var min_distance: float = 10000.0
+	var min_distance: float = 10_000.0
 	var min_index: int = -1
 	var min_position: Vector2 = Vector2.ZERO
 	var prev: Vector2 = Utils.get_path_point_wc3(_path, 0)
@@ -231,7 +235,7 @@ func move_to_point(point: Vector2):
 
 	if min_index == -1:
 		return
-	
+
 	set_position_wc3_2d(min_position)
 	_current_path_index = min_index
 
@@ -251,12 +255,13 @@ func adjust_height(height: float, speed: float):
 #	look weird
 	if creep_is_air:
 		return
-	
+
 	_target_height += height
 	_height_change_speed = speed
 
 
 # NOTE: creep.dropItem() in JASS
+
 
 func drop_item(caster: Tower, use_creep_player: bool):
 	var random_item: int = ItemDropCalc.get_random_item(caster, self)
@@ -289,10 +294,13 @@ func drop_item_by_id(caster: Tower, use_creep_player: bool, item_id: int):
 	var autooil_exists_for_this_item: bool = autooil_tower != null
 	if autooil_exists_for_this_item:
 		item.pickup(autooil_tower)
-		
+
 		var oil_name: String = item.get_display_name()
 		var tower_name: String = autooil_tower.get_display_name()
-		Messages.add_normal(player_for_item, tr("MESSAGE_AUTOOIL_APPLY").format({OIL_NAME = oil_name, TOWER_NAME = tower_name}))
+		Messages.add_normal(
+			player_for_item,
+			tr("MESSAGE_AUTOOIL_APPLY").format({ OIL_NAME = oil_name, TOWER_NAME = tower_name }),
+		)
 
 		return
 	else:
@@ -302,6 +310,7 @@ func drop_item_by_id(caster: Tower, use_creep_player: bool, item_id: int):
 #########################
 ###      Private      ###
 #########################
+
 
 # NOTE: see explanation of z_index setup in map.gd
 func _calculate_current_z_index() -> int:
@@ -329,9 +338,9 @@ func _move(delta):
 	set_position_wc3_2d(new_position_2d)
 
 	moved.emit(delta)
-	
+
 	var reached_path_point: bool = (new_position_2d == path_point_wc3)
-	
+
 	if reached_path_point:
 		_current_path_index += 1
 
@@ -349,14 +358,14 @@ func _deal_damage_to_portal():
 	var creep_score: float = get_score(Globals.get_difficulty(), Globals.get_wave_count(), Globals.get_game_mode())
 
 	var player: Player = get_player()
-	
+
 	if creep_size == CreepSize.enm.BOSS:
-		Messages.add_normal(player, tr("MESSAGE_DAMAGE_TO_BOSS").format({DAMAGE = damage_done_string}))
+		Messages.add_normal(player, tr("MESSAGE_DAMAGE_TO_BOSS").format({ DAMAGE = damage_done_string }))
 	else:
-		Messages.add_normal(player, tr("MESSAGE_FAILED_TO_KILL").format({CREEP_SIZE = creep_size_string.to_upper()}))
+		Messages.add_normal(player, tr("MESSAGE_FAILED_TO_KILL").format({ CREEP_SIZE = creep_size_string.to_upper() }))
 
 	if damage_to_portal > 0:
-		Messages.add_normal(player, tr("MESSAGE_LOSE_LIVES").format({LOST_LIVES = damage_to_portal_string}))
+		Messages.add_normal(player, tr("MESSAGE_LOSE_LIVES").format({ LOST_LIVES = damage_to_portal_string }))
 
 #	NOTE: creeps still give partial score if they are not
 #	killed. Ratio depends on creep health.
@@ -366,6 +375,10 @@ func _deal_damage_to_portal():
 	var team: Team = player.get_team()
 
 	team.modify_lives(-damage_to_portal)
+
+	if SimBus.creep_leaked.has_connections():
+		SimBus.creep_leaked.emit(player.get_id(), get_spawn_level(), damage_to_portal, team.get_lives_percent())
+
 	team.play_portal_damage_sfx()
 
 	var effect: int = Effect.create_simple_at_unit("res://src/effects/silence_area.tscn", self)
@@ -392,7 +405,7 @@ func _get_current_movement_angle() -> float:
 
 func _get_creep_animation() -> String:
 	var animation_list: Array[String]
-	
+
 	if get_size() == CreepSize.enm.AIR:
 		animation_list = fly_animations
 	else:
@@ -449,6 +462,7 @@ func _get_outline_thickness() -> float:
 ###     Callbacks     ###
 #########################
 
+
 func _on_health_changed():
 	var health_ratio: float = get_health_ratio()
 	_health_bar.ratio = health_ratio
@@ -482,6 +496,7 @@ func _on_death(_event: Event):
 #########################
 ### Setters / Getters ###
 #########################
+
 
 # NOTE: creep.getBaseBountyValue() in JASS
 func get_base_bounty_value() -> float:
@@ -519,7 +534,7 @@ func get_current_movespeed() -> float:
 # Sets unit facing to an angle with respect to the positive
 # X axis, in degrees.
 # NOTE: angle is top down
-# 
+#
 # NOTE: SetUnitFacing() in JASS
 func set_unit_facing(angle: float):
 # 	NOTE: limit facing angle to (0, 360) range
@@ -537,6 +552,7 @@ func set_unit_facing(angle: float):
 func get_unit_facing() -> float:
 	return _facing_angle
 
+
 # NOTE: this special function forces CHALLENGE_MASS and
 # CHALLENGE_BOSS to be treated as MASS and BOSS creeps. Use
 # get_size_including_challenge_sizes() to get the "real"
@@ -549,15 +565,19 @@ func get_size() -> CreepSize.enm:
 	else:
 		return _size
 
+
 func get_size_including_challenge_sizes() -> CreepSize.enm:
 	return _size
+
 
 # NOTE: unit.getCategory() in JASS
 func get_category() -> CreepCategory.enm:
 	return _category
 
+
 func get_armor_type() -> ArmorType.enm:
 	return _armor_type
+
 
 func get_display_name() -> String:
 	return tr("CREEP_GENERIC_NAME")
@@ -586,9 +606,9 @@ func get_ability_button_data_list() -> Array[AbilityButton.Data]:
 	var armor_type_name: String = ArmorType.get_display_string(armor_type)
 	var armor_type_name_colored: String = ArmorType.convert_to_colored_string(armor_type)
 	var armor_type_damage_taken: String = ArmorType.get_rich_text_for_damage_taken(armor_type)
-	var armor_type_description: String = tr("CREEP_ARMOR_ABILITY_DESCRIPTION").format({ARMOR_TYPE = armor_type_name_colored, DAMAGE_FROM_TEXT = armor_type_damage_taken})
+	var armor_type_description: String = tr("CREEP_ARMOR_ABILITY_DESCRIPTION").format({ ARMOR_TYPE = armor_type_name_colored, DAMAGE_FROM_TEXT = armor_type_damage_taken })
 	var armor_type_ability: AbilityButton.Data = AbilityButton.Data.new()
-	armor_type_ability.ability_name = tr("CREEP_ARMOR_ABILITY_TITLE").format({ARMOR_TYPE = armor_type_name})
+	armor_type_ability.ability_name = tr("CREEP_ARMOR_ABILITY_TITLE").format({ ARMOR_TYPE = armor_type_name })
 	armor_type_ability.icon = "res://resources/icons/shields/shield_green.tres"
 	armor_type_ability.description_long = armor_type_description
 	list.append(armor_type_ability)
