@@ -5,13 +5,13 @@ extends Node
 # BuffType stores buff parameters and can be used to create
 # buff instances. It's possible to define a custom BuffType
 # by subclassing.
-# 
+#
 # Buffs can have event handlers. To add an event handler,
 # define a handler function in your subclass and call one of
 # the functions like add_event_on_kill(). All handler
 # functions will receive one parameter of Event type which
 # contains information about the event.
-# 
+#
 # NOTE: BuffType needs to be Node so that it can be used as
 # event handler for Buffs. Buff event handlers must be Node
 # because buff's need to connect to Node's tree_exited()
@@ -25,18 +25,22 @@ class SpecialEffect:
 	var color: Color = Color.WHITE
 	var draw_below_unit: bool = false
 
+
 class CommonHandlerData:
 	var handler: Callable
 	var event_type: Event.Type
+
 
 class PeriodicHandlerData:
 	var handler: Callable
 	var period: float
 
+
 class RangeHandlerData:
 	var handler: Callable
 	var radius: float
 	var target_type: TargetType
+
 
 class AuraCreationInfo:
 	var aura_id: int
@@ -66,10 +70,10 @@ var _is_owned_by_tower: bool
 var _tower_family: int
 var _tower_tier: int
 
-
 #########################
 ###     Built-in      ###
 #########################
+
 
 # NOTE: if your script creates multiple BuffType's, then
 # each BuffType should be created with a different
@@ -101,6 +105,7 @@ func _init(variable_name: String, time_base: float, time_level_add: float, frien
 #########################
 ###       Public      ###
 #########################
+
 
 # NOTE: buffType.applyAdvanced() in JASS
 func _apply_internal(caster: Unit, target: Unit, level: int, time: float) -> Buff:
@@ -173,7 +178,12 @@ func _apply_internal(caster: Unit, target: Unit, level: int, time: float) -> Buf
 		target.add_child(buff)
 
 		if _special_effect_data != null:
-			var special_effect_id: int = Effect.create_simple_at_unit_attached(_special_effect_data.path, target, Unit.BodyPart.ORIGIN, _special_effect_data.z)
+			var special_effect_id: int = Effect.create_simple_at_unit_attached(
+				_special_effect_data.path,
+				target,
+				Unit.BodyPart.ORIGIN,
+				_special_effect_data.z,
+			)
 			Effect.set_auto_destroy_enabled(special_effect_id, false)
 			Effect.set_scale(special_effect_id, _special_effect_data.scale)
 			Effect.set_color(special_effect_id, _special_effect_data.color)
@@ -192,7 +202,7 @@ func _apply_internal(caster: Unit, target: Unit, level: int, time: float) -> Buf
 
 
 # Base apply function. Overrides time parameters from init().
-# 
+#
 # NOTE: buffType.applyCustomTimed() in JASS
 func apply_custom_timed(caster: Unit, target: Unit, level: int, time: float) -> Buff:
 	var buff: Buff = _apply_internal(caster, target, level, time)
@@ -207,7 +217,7 @@ func apply_custom_timed(caster: Unit, target: Unit, level: int, time: float) -> 
 #
 # NOTE: buffs must be applied after the unit has been added
 # to scene tree, after add_child() was called.
-# 
+#
 # NOTE: buffType.apply() in JASS
 func apply(caster: Unit, target: Unit, level: int) -> Buff:
 	var time: float = _time_base + _time_level_add * level
@@ -219,12 +229,13 @@ func apply(caster: Unit, target: Unit, level: int) -> Buff:
 
 # Apply overriding time parameters from init() and without
 # specifying level. This is a convenience function
-# 
+#
 # NOTE: buffType.applyOnlyTimed() in JASS
 func apply_only_timed(caster: Unit, target: Unit, time: float) -> Buff:
 	var buff: Buff = apply_custom_timed(caster, target, 0, time)
-	
+
 	return buff
+
 
 # NOTE: buffType.applyToUnitPermanent() in JASS
 func apply_to_unit_permanent(caster: Unit, target: Unit, level: int) -> Buff:
@@ -339,7 +350,7 @@ func add_event_on_attacked(handler: Callable):
 
 # This event is fired whenever the buffed unit deals ATTACK
 # damage.
-# 
+#
 # Caveats:
 # - Event is fired only for attack damage caused by normal
 #   tower attacks.
@@ -357,7 +368,7 @@ func add_event_on_damage(handler: Callable):
 
 # This event is fired whenever the buffed unit receives
 # ATTACK/SPELL damage.
-# 
+#
 # Caveats:
 # - Unlike the "deal damage" event, this "receive damage"
 #   event has much less restrictions. It is fired for almost
@@ -404,7 +415,7 @@ func add_aura(aura_id: int, object_with_buff_var: Object):
 	var aura_creation_info: AuraCreationInfo = AuraCreationInfo.new()
 	aura_creation_info.aura_id = aura_id
 	aura_creation_info.object_with_buff_var = object_with_buff_var
-	
+
 	_aura_creation_info_list.append(aura_creation_info)
 
 
@@ -418,9 +429,10 @@ func disable_stacking_behavior():
 ###      Private      ###
 #########################
 
+
 # This function handles situations where a buff is applied
 # while another buff of same type is already active.
-# 
+#
 # This f-n will return null if new buff can be applied. It
 # returns an active buff if new buff cannot be applied due
 # to stacking behavior. In addition, this f-n modifies the
@@ -433,11 +445,11 @@ func disable_stacking_behavior():
 # old tier is lower, old buff gets discarded. If old tier is
 # higher, new buff gets discarded. The level difference gets
 # ignored.
-# 
+#
 # NOTE: the stacking logic has to be in the exact way as
 # defined here. Changing this logic will break tower and
 # item scripts.
-# 
+#
 # [ORIGINAL_GAME_DEVIATION] The comparison of tower tiers
 # didn't exist in original game. If lower tier tower applied
 # a buff and a higher tier tower tried to overwrite it, the
@@ -481,7 +493,7 @@ func _do_stacking_behavior(target: Unit, new_level: int):
 		active_buff._refresh_by_new_buff()
 
 		return active_buff
-	else :
+	else:
 #		(new_level < active_level)
 #		NOTE: keep active buff, no new buff
 		return active_buff
@@ -490,6 +502,7 @@ func _do_stacking_behavior(target: Unit, new_level: int):
 #########################
 ### Setters / Getters ###
 #########################
+
 
 func get_is_owned_by_tower() -> bool:
 	return _is_owned_by_tower
@@ -541,7 +554,7 @@ func set_buff_icon_color(color: Color):
 # stacking groups in the same way as in original youtd.
 # Instead, there's a workaround where buffs are always
 # prio'd by caster "tier".
-# 
+#
 # NOTE: buffType.setStackingGroup() in JASS
 # func set_stacking_group(_stacking_group: String):
 # 	pass
@@ -550,7 +563,13 @@ func set_buff_icon_color(color: Color):
 # NOTE: effects created by this functions will not follow a
 # unit. Try to use this only for buffs applied to towers.
 # NOTE: buffType.setSpecialEffect() in JASS
-func set_special_effect(effect_path: String, z: float, scale: float, color: Color = Color.WHITE, draw_below_unit: bool = false):
+func set_special_effect(
+	effect_path: String,
+	z: float,
+	scale: float,
+	color: Color = Color.WHITE,
+	draw_below_unit: bool = false,
+):
 	_special_effect_data = SpecialEffect.new()
 	_special_effect_data.path = effect_path
 	_special_effect_data.z = z
@@ -573,6 +592,7 @@ func set_is_purgable(value: bool):
 #########################
 ###       Static      ###
 #########################
+
 
 # NOTE: BuffType.createAuraEffectType() in JASS
 static func create_aura_effect_type(type: String, friendly: bool, parent: Node) -> BuffType:
