@@ -179,6 +179,16 @@ func set_lagging_players(lagging_player_list: Array):
 	_hud.set_waiting_for_lagging_players_indicator_player_list(lagging_player_list)
 	_hud.set_waiting_for_lagging_players_indicator_visible(players_are_lagging)
 
+	if SimBus.lagging_players_received.has_connections():
+		var lagging_player_names: Array[String] = []
+
+		for lagging_player_name in lagging_player_list:
+			lagging_player_names.append(str(lagging_player_name))
+
+		var local_player: Player = PlayerManager.get_local_player()
+		var local_player_id: int = local_player.get_id() if local_player != null else -1
+		SimBus.lagging_players_received.emit(_current_tick, local_player_id, lagging_player_names)
+
 
 # Receive desync notification from server and send back stored checksum data
 @rpc("authority", "call_local", "reliable")

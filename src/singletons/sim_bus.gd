@@ -403,6 +403,25 @@ signal desync_notification_received(tick: int, player_id: int)
 # snapshots. The producer reads the local player
 # only when a subscriber listens.
 signal local_game_outcome_observed(player_id: int, team_id: int, outcome: String, finished: bool, neverending: bool)
+# A client received the lagging player list the host
+# sent it and put that list on its HUD. tick is the
+# client tick at receipt and player_id is the local
+# player, or -1 when that player is not known.
+# lagging_player_names holds the names exactly as the
+# host sent them, in list order, because the host
+# sends names and no ids. An empty list clears the
+# indicator. The host broadcasts the list when a
+# wait starts, sends it again on every alive check
+# while the wait lasts, and broadcasts the current
+# list when the wait ends. After a drop it clears the
+# list peer by peer, for the players on its undropped
+# list when the drop started, so clients need not all
+# read the same list at the same moment. Maps to the
+# Consistency spec BroadcastLagging action and its
+# per-client lagging view. The producer builds the
+# typed name array and reads the local player only
+# when a subscriber listens.
+signal lagging_players_received(tick: int, player_id: int, lagging_player_names: Array[String])
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 

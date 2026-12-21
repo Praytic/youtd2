@@ -51,6 +51,7 @@ func _ready() -> void:
 	SimBus.checksums_verified.connect(_on_checksums_verified)
 	SimBus.desync_notification_received.connect(_on_desync_notification_received)
 	SimBus.local_game_outcome_observed.connect(_on_local_game_outcome_observed)
+	SimBus.lagging_players_received.connect(_on_lagging_players_received)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -303,6 +304,20 @@ func _on_local_game_outcome_observed(
 	var line_format: String = "local_game_outcome_observed player_id=%d team_id=%d outcome=%s "
 	line_format += "finished=%s neverending=%s"
 	_write_line(line_format % [player_id, team_id, outcome, str(finished), str(neverending)])
+
+
+# NOTE: player names can hold spaces and commas, so
+# each name is URI encoded and one trace line still
+# reads as plain fields.
+func _on_lagging_players_received(tick: int, player_id: int, lagging_player_names: Array[String]) -> void:
+	var name_list: PackedStringArray = []
+
+	for lagging_player_name in lagging_player_names:
+		name_list.append(lagging_player_name.uri_encode())
+
+	var line_format: String = "lagging_players_received tick=%d player_id=%d lagging_count=%d "
+	line_format += "lagging_player_names=%s"
+	_write_line(line_format % [tick, player_id, lagging_player_names.size(), ",".join(name_list)])
 
 
 func _on_child_creep_created(player_id: int, level: int, kind: String) -> void:
