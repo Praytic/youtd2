@@ -216,6 +216,23 @@ signal game_lost(level: int, lives: float, finished: bool)
 # alive count it raises, W3. The creator reads its
 # player id only when a subscriber listens.
 signal child_creep_created(player_id: int, level: int, kind: String)
+# A buff application reached its stacking decision
+# in BuffType._apply_internal. values holds the new
+# buff level and its time, in that order, so the
+# payload stays within the parameter budget. result
+# names the outcome: created for a new buff, upgraded
+# or refreshed when the active buff took the new
+# buff in, discarded when the active buff kept
+# priority, replaced when a higher tier buff from
+# the same family removed the active buff and a new
+# buff was created, and invalid when the new buff
+# was freed without being applied because the target
+# was inactive or the time was not valid. Maps to
+# the Towers spec ApplyBuff and AuraTick branches
+# and distinguishes T3, T5 and T6. The producer
+# reads the unit ids and the active buff only when
+# a subscriber listens.
+signal buff_applied(caster_uid: int, target_uid: int, buff_type_name: String, values: Array, result: String)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
