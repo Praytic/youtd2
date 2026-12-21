@@ -1143,6 +1143,9 @@ func _add_buff_internal(buff: Buff):
 	var buff_modifier: Modifier = buff.get_modifier()
 	_apply_modifier(buff_modifier, buff.get_level(), 1)
 
+	if SimBus.unit_buff_added.has_connections():
+		SimBus.unit_buff_added.emit(get_uid(), buff_type_name, _buff_list.size(), _buff_map.size())
+
 	buff_list_changed.emit()
 
 
@@ -1163,6 +1166,10 @@ func _remove_buff_internal(buff: Buff):
 	_buff_map.erase(buff_type_name)
 
 	_buff_list.erase(buff)
+
+	if SimBus.unit_buff_removed.has_connections():
+		SimBus.unit_buff_removed.emit(get_uid(), buff_type_name, _buff_list.size(), _buff_map.size())
+
 	buff_list_changed.emit()
 
 

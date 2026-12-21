@@ -46,6 +46,8 @@ func _ready() -> void:
 	SimBus.aura_target_resolved.connect(_on_aura_target_resolved)
 	SimBus.aura_tick_completed.connect(_on_aura_tick_completed)
 	SimBus.tower_lifecycle_action_executed.connect(_on_tower_lifecycle_action_executed)
+	SimBus.unit_buff_added.connect(_on_unit_buff_added)
+	SimBus.unit_buff_removed.connect(_on_unit_buff_removed)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -253,6 +255,16 @@ func _on_tower_lifecycle_action_executed(
 	fields.append_array(tower_identity)
 	fields.append(preceding_uid)
 	_write_line(line_format % fields)
+
+
+func _on_unit_buff_added(target_uid: int, buff_type_name: String, buff_list_size: int, buff_map_size: int) -> void:
+	var line_format: String = "unit_buff_added target_uid=%d buff_type=%s buff_list_size=%d buff_map_size=%d"
+	_write_line(line_format % [target_uid, buff_type_name, buff_list_size, buff_map_size])
+
+
+func _on_unit_buff_removed(target_uid: int, buff_type_name: String, buff_list_size: int, buff_map_size: int) -> void:
+	var line_format: String = "unit_buff_removed target_uid=%d buff_type=%s buff_list_size=%d buff_map_size=%d"
+	_write_line(line_format % [target_uid, buff_type_name, buff_list_size, buff_map_size])
 
 
 func _on_child_creep_created(player_id: int, level: int, kind: String) -> void:
