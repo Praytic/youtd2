@@ -233,6 +233,19 @@ signal child_creep_created(player_id: int, level: int, kind: String)
 # reads the unit ids and the active buff only when
 # a subscriber listens.
 signal buff_applied(caster_uid: int, target_uid: int, buff_type_name: String, values: Array, result: String)
+# A buff removal reached Buff.remove_buff. cause
+# names the call site that asked for the removal:
+# "expire" for the buff timer, "purge", "aura",
+# "death", "target_tree_exit", "caster_tree_exit"
+# or "buff_type_tree_exit" for the three tree exit
+# handlers, "stacking" for the higher tier replace
+# in BuffType, and "direct" for every other caller.
+# cleanup_done is the buff cleanup flag from before
+# the removal, so a repeated removal reads true and
+# changes nothing. Maps to the Towers spec removal
+# actions. The producer reads the unit ids only
+# when a subscriber listens.
+signal buff_removed(buff_type_name: String, target_uid: int, caster_uid: int, cause: String, cleanup_done: bool)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 

@@ -572,7 +572,7 @@ func _do_stacking_behavior(target: Unit, new_level: int):
 		elif tier_active < tier_new:
 #			NOTE: active buff gets removed (not upgraded) if
 #			it comes from lower tier same family tower.
-			active_buff.remove_buff()
+			active_buff.remove_buff("stacking")
 
 			return null
 

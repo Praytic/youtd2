@@ -121,7 +121,12 @@ func refresh_duration():
 
 
 # NOTE: buff.removeBuff() in JASS
-func remove_buff():
+# The cause names the call site that asked for the
+# removal, for the SimBus buff_removed event. Every
+# caller outside this file keeps the default.
+func remove_buff(cause: String = "direct"):
+	_emit_buff_removed(cause)
+
 	if _cleanup_done:
 		return
 
@@ -143,7 +148,7 @@ func purge_buff():
 	var purge_event: Event = _make_buff_event(null)
 	_call_event_handler_list(Event.Type.PURGE, purge_event)
 
-	remove_buff()
+	remove_buff("purge")
 
 
 func get_periodic_timers() -> Dictionary:
@@ -177,6 +182,22 @@ func inherit_periodic_timers(inherited_timers: Dictionary):
 #########################
 ###      Private      ###
 #########################
+
+
+func _emit_buff_removed(cause: String) -> void:
+	if !SimBus.buff_removed.has_connections():
+		return
+
+	var target_uid: int = -1
+	var caster_uid: int = -1
+
+	if _target != null:
+		target_uid = _target.get_uid()
+
+	if _caster != null:
+		caster_uid = _caster.get_uid()
+
+	SimBus.buff_removed.emit(_buff_type_name, target_uid, caster_uid, cause, _cleanup_done)
 
 
 func _add_event_handler(event_type: Event.Type, handler: Callable):
@@ -256,7 +277,7 @@ func _remove_as_aura():
 	var expire_event: Event = _make_buff_event(_target)
 	_call_event_handler_list(Event.Type.EXPIRE, expire_event)
 
-	remove_buff()
+	remove_buff("aura")
 
 
 func _emit_refresh_event():
@@ -321,14 +342,14 @@ func _on_timer_timeout():
 	var expire_event: Event = _make_buff_event(_target)
 	_call_event_handler_list(Event.Type.EXPIRE, expire_event)
 
-	remove_buff()
+	remove_buff("expire")
 
 
 func _on_target_death(death_event: Event):
 	death_event._buff = self
 	_call_event_handler_list(Event.Type.DEATH, death_event)
 
-	remove_buff()
+	remove_buff("death")
 
 
 # Explanation of all of the cases where buff needs to be
@@ -348,15 +369,15 @@ func _on_target_death(death_event: Event):
 
 
 func _on_target_tree_exited():
-	remove_buff()
+	remove_buff("target_tree_exit")
 
 
 func _on_caster_tree_exited():
-	remove_buff()
+	remove_buff("caster_tree_exit")
 
 
 func _on_buff_type_tree_exited():
-	remove_buff()
+	remove_buff("buff_type_tree_exit")
 
 
 func _on_target_kill(event: Event):
