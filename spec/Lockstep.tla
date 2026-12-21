@@ -16,64 +16,64 @@
 (* on every client (desync safety).                                        *)
 (*                                                                         *)
 (* Deviations from the textbook model, enumerated from the code:           *)
-(*  D1. Turn length is 3 ticks in multiplayer, 1 in singleplayer          *)
+(* Turn length is 3 ticks in multiplayer, 1 in singleplayer *)
 (*      (Utils.get_turn_length). A timeslot exists only for ticks with     *)
 (*      tick % turn_length = 0; clients free-run the ticks in between      *)
 (*      with no slot and no host contact.                                  *)
-(*  D2. The host has its own tick, independent of any client tick. It     *)
+(* The host has its own tick, independent of any client tick. It *)
 (*      seals the in-progress slot at the START of a turn tick, labels it  *)
 (*      with that tick, then increments. Actions arriving after a seal     *)
 (*      wait for the next turn tick.                                       *)
-(*  D3. Total order is host arrival order. Actions carry no client         *)
+(* Total order is host arrival order. Actions carry no client *)
 (*      timestamp, sequence number, or deduplication id (Action.Field      *)
 (*      has none). Exactly-once rests entirely on reliable RPC delivery,   *)
 (*      the client skipping slots with tick < current_tick, and erasing    *)
 (*      a buffered slot when it executes it.                                *)
-(*  D4. The host stamps PLAYER_ID onto each action from the RPC sender,    *)
+(* The host stamps PLAYER_ID onto each action from the RPC sender, *)
 (*      overwriting any client-supplied value.                             *)
-(*  D5. Actions received while the host is WAITING_FOR_LAGGING_PLAYERS     *)
+(* Actions received while the host is WAITING_FOR_LAGGING_PLAYERS *)
 (*      (the initial state, and whenever a player lags > 3000 ms) are      *)
 (*      silently dropped, not queued. The sender gets no acknowledgement   *)
 (*      or retry at the action layer. Modeled here as `dropped`.           *)
-(*  D6. While waiting, the host neither ticks nor sends timeslots. An      *)
+(* While waiting, the host neither ticks nor sends timeslots. An *)
 (*      alive-check timer resumes it when no player is lagging. Lag        *)
 (*      detection itself (wall-clock) is abstracted as HostStart/HostStop. *)
-(*  D7. The host resends the whole unacknowledged send queue to each      *)
+(* The host resends the whole unacknowledged send queue to each *)
 (*      player on every physics frame. A client's ack (piggybacked on      *)
 (*      its periodic ping) lists only the keys of the LAST batch it        *)
 (*      received: receive_timeslots overwrites _last_received_timeslot_    *)
 (*      list instead of accumulating. Earlier ticks stay unacked until a   *)
 (*      later batch (which resends them) is acked.                         *)
-(*  D8. receive_timeslots skips ticks older than the client's current     *)
+(* receive_timeslots skips ticks older than the client's current *)
 (*      tick and overwrites any buffered future slot for the same tick.    *)
 (*      The host never reseals a tick, so the overwritten content is       *)
 (*      identical; the spec relies on that.                                *)
-(*  D9. Pacing only, abstracted away: client timeslot-buffer sizing from  *)
+(* Pacing only, abstracted away: client timeslot-buffer sizing from *)
 (*      ping, fast-forward when the buffer is too big, game-speed         *)
 (*      multipliers, and the per-physics-frame tick caps. Note the client  *)
 (*      cap check is `ticks_during_this_process > MAX` before ticking,    *)
 (*      so it permits MAX+1 = 21 ticks per frame, while the host caps at   *)
 (*      exactly min(speed, MAX). Neither affects ordering.                 *)
-(* D10. Pause is itself an action (chat /pause). Slot actions still       *)
+(* Pause is itself an action (chat /pause). Slot actions still *)
 (*      execute while paused and the tick still advances; only             *)
 (*      _update_state is skipped. An unpause in a slot resumes the         *)
 (*      update in that same tick. Modeled via Pause/Unpause action kinds   *)
 (*      and the `updates` counter.                                         *)
-(* D11. Desync checksums are sent every 90 ticks (30 * turn length),      *)
+(* Desync checksums are sent every 90 ticks (30 * turn length), *)
 (*      computed after executing that tick's slot but before               *)
 (*      _update_state. Detection only; not modeled as state. See README    *)
 (*      for the single-byte truncation observation in the checksum.       *)
-(* D12. _execute_action silently does nothing for action types with no    *)
+(* _execute_action silently does nothing for action types with no *)
 (*      match arm (NONE, SET_PLAYER_NAME), for IDLE, and when the          *)
 (*      stamped player_id resolves to no player.                           *)
-(* D13. _update_state order is manual timers, creeps, projectiles,        *)
+(* _update_state order is manual timers, creeps, projectiles, *)
 (*      towers, each sorted by uid in multiplayer only                    *)
 (*      (sort_objects_for_multiplayer is a no-op in singleplayer); nodes   *)
 (*      removed mid-iteration are skipped. The spec abstracts the whole    *)
 (*      simulation step as a deterministic function of (applied actions,    *)
 (*      tick, paused); proving that function deterministic in code is      *)
 (*      out of scope for this slice and is what checksums police.          *)
-(* D14. No host migration. The host is peer 1, also the checksum           *)
+(* No host migration. The host is peer 1, also the checksum *)
 (*      authority. _save_timeslot enqueues slots for ALL players          *)
 (*      (including dropped) but sends only to undropped players; player    *)
 (*      dropping is scope item 5 and not modeled yet.                      *)
@@ -82,7 +82,7 @@ EXTENDS Naturals, Sequences, FiniteSets, TLC
 
 CONSTANTS
     Clients,       \* set of client/player identifiers (host is also a client)
-    TurnLength,    \* 3 multiplayer, 1 singleplayer (D1)
+    TurnLength,    \* 3 multiplayer, 1 singleplayer
     MaxTick,       \* bound for TLC: last tick modeled
     MaxActionId    \* bound for TLC: action ids are 1..MaxActionId
 
@@ -90,9 +90,9 @@ ASSUME TurnLength >= 1
 ASSUME MaxTick >= 0
 ASSUME Clients # {}
 
-\* An action as the host sees it after stamping (D4). `kind` abstracts
-\* Action.Type; only Pause/Unpause have lockstep-visible effects (D10),
-\* everything else is Normal. IDLE / unmatched types (D12) are Normal
+\* An action as the host sees it after stamping. `kind` abstracts
+\* Action.Type; only Pause/Unpause have lockstep-visible effects,
+\* everything else is Normal. IDLE / unmatched types are Normal
 \* no-ops from the simulation's point of view.
 ActionKinds == {"Normal", "Pause", "Unpause"}
 Actions == [id: 1..MaxActionId, player: Clients, kind: ActionKinds]
@@ -101,20 +101,20 @@ IsTurnTick(t) == t % TurnLength = 0
 TurnTicks == {t \in 0..MaxTick : IsTurnTick(t)}
 
 VARIABLES
-    hostRunning,   \* BOOLEAN: host state RUNNING vs WAITING (D5, D6)
-    hostTick,      \* host's own next tick to process (D2)
+    hostRunning,   \* BOOLEAN: host state RUNNING vs WAITING
+    hostTick,      \* host's own next tick to process
     inProgress,    \* sequence of actions collected for the next slot
     sealedTicks,   \* set of ticks whose slot the host has sealed
     sealed,        \* sealed[t]: the slot (sequence of actions) for tick t
-    sendQueue,     \* sendQueue[c]: ticks sent to c, not yet acked (D7)
+    sendQueue,     \* sendQueue[c]: ticks sent to c, not yet acked
     clientTick,    \* clientTick[c]: next tick c will process
     buffered,      \* buffered[c]: slot ticks c holds in _timeslot_map
-    lastReceived,  \* lastReceived[c]: keys of last batch received (D7)
+    lastReceived,  \* lastReceived[c]: keys of last batch received
     applied,       \* applied[c]: sequence of actions c has executed
-    paused,        \* paused[c]: _paused_by_host (D10)
-    updates,       \* updates[c]: count of _update_state calls (D10)
+    paused,        \* paused[c]: _paused_by_host
+    updates,       \* updates[c]: count of _update_state calls
     submitted,     \* set of action ids ever submitted (bound bookkeeping)
-    dropped        \* set of action ids dropped while host waiting (D5)
+    dropped        \* set of action ids dropped while host waiting
 
 vars == <<hostRunning, hostTick, inProgress, sealedTicks, sealed,
           sendQueue, clientTick, buffered, lastReceived, applied,
@@ -124,10 +124,10 @@ vars == <<hostRunning, hostTick, inProgress, sealedTicks, sealed,
 \* sendQueue[c] and an ack is a snapshot of lastReceived[c], so modeling
 \* delivery/ack as acting on the current snapshot over-approximates the
 \* subsets that can arrive (reliable RPC: delay and resend duplication,
-\* never loss; D3, D7). Safety here is monotone in that abstraction;
+\* never loss). Safety here is monotone in that abstraction;
 \* ack timing affects only resend persistence, not what executes.
 
-\* Pause state after executing a whole slot, starting from `init` (D10).
+\* Pause state after executing a whole slot, starting from `init`.
 RECURSIVE PauseAfter(_, _)
 PauseAfter(seq, init) ==
     IF seq = <<>>
@@ -153,7 +153,7 @@ IsPrefix(a, b) ==
 IdsOf(seq) == {seq[i].id : i \in 1..Len(seq)}
 
 Init ==
-    /\ hostRunning = FALSE          \* initial WAITING state (D6)
+    /\ hostRunning = FALSE          \* initial WAITING state
     /\ hostTick = 0
     /\ inProgress = <<>>
     /\ sealedTicks = {}
@@ -168,9 +168,9 @@ Init ==
     /\ submitted = {}
     /\ dropped = {}
 
-\* A client sends an action; the host stamps the player id (D4) and
-\* either appends it to the in-progress slot in arrival order (D3)
-\* or silently drops it while waiting (D5).
+\* A client sends an action; the host stamps the player id and
+\* either appends it to the in-progress slot in arrival order
+\* or silently drops it while waiting.
 Submit(c, id, kind) ==
     /\ id \notin submitted
     /\ submitted' = submitted \cup {id}
@@ -184,7 +184,7 @@ Submit(c, id, kind) ==
                    clientTick, buffered, lastReceived, applied, paused,
                    updates>>
 
-\* Host state transition (D6): nothing else changes.
+\* Host state transition: nothing else changes.
 SetHostRunning(running) ==
     /\ hostRunning = ~running
     /\ hostRunning' = running
@@ -192,14 +192,14 @@ SetHostRunning(running) ==
                    clientTick, buffered, lastReceived, applied, paused,
                    updates, submitted, dropped>>
 
-\* Alive-check timer finds nobody lagging (D6).
+\* Alive-check timer finds nobody lagging.
 HostStart == SetHostRunning(TRUE)
 
-\* A player crosses the lag threshold; host pauses turns (D6).
+\* A player crosses the lag threshold; host pauses turns.
 HostStop == SetHostRunning(FALSE)
 
-\* One host tick: seal first if this is a turn tick, then increment (D2).
-\* Sealed slots enter every player's send queue (D14).
+\* One host tick: seal first if this is a turn tick, then increment.
+\* Sealed slots enter every player's send queue.
 HostTick ==
     /\ hostRunning
     /\ hostTick <= MaxTick
@@ -215,8 +215,8 @@ HostTick ==
                    applied, paused, updates, submitted, dropped>>
 
 \* Client receives a batch: the host (re)sends the whole unacked queue
-\* (D7), old ticks are skipped, future slots buffered (overwrite, D8),
-\* and lastReceived is replaced wholesale (D7). Receiving the same
+\* Old ticks are skipped, future slots buffered (overwrite),
+\* and lastReceived is replaced wholesale. Receiving the same
 \* batch again is the resend duplication the client must absorb; a
 \* delivery that would change nothing is abstracted away.
 DeliverSlots(c) ==
@@ -234,7 +234,7 @@ DeliverSlots(c) ==
                    submitted, dropped>>
 
 \* Periodic ping ack reaches the host, which erases the acked ticks
-\* from that player's queue (D7). receive_ping has no host-state guard,
+\* from that player's queue. receive_ping has no host-state guard,
 \* so acks are processed even while the host waits for lagging players.
 ClientAck(c) ==
     /\ lastReceived[c] \cap sendQueue[c] # {}
@@ -245,7 +245,7 @@ ClientAck(c) ==
                    updates, submitted, dropped>>
 
 \* One client tick. Turn ticks require and consume the buffered slot,
-\* executing its actions in order before the simulation update (D1, D10);
+\* executing its actions in order before the simulation update;
 \* other ticks free-run. A client without its slot simply does not tick.
 ClientTick(c) ==
     /\ clientTick[c] <= MaxTick
@@ -292,7 +292,7 @@ ClientSymmetry == Permutations(Clients)
 (* same actions, run the same number of simulation updates, and agree on  *)
 (* pause state; a slower client's applied sequence is always a prefix of  *)
 (* a faster client's. Together with a deterministic simulation step       *)
-(* (D13), this is exactly "same action sequence, same state".             *)
+(* This is exactly "same action sequence, same state". *)
 (***************************************************************************)
 DesyncInv ==
     \A a, b \in Clients :
@@ -347,7 +347,7 @@ ClientProgressInv ==
                t < clientTick[c] => t \in sealedTicks
 
 \* Auxiliary: pause state and update count are functions of the applied
-\* sequence and tick alone (no hidden local divergence, D10).
+\* sequence and tick alone (no hidden local divergence).
 PauseDeterminismInv ==
     \A c \in Clients :
         paused[c] = PauseAfter(applied[c], FALSE)

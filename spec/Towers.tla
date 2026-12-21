@@ -30,7 +30,7 @@
 (* created buff is cleaned up exactly once with its modifier removed.     *)
 (*                                                                         *)
 (* Deviations from the textbook model, enumerated from the code:           *)
-(*  T1. Tick order is fixed by GameClient: serialized actions execute      *)
+(* Tick order is fixed by GameClient: serialized actions execute *)
 (*      first, then _update_state updates manual timers, creeps,           *)
 (*      projectiles, and towers, in that order (each group sorted by uid   *)
 (*      only in multiplayer; single-player order is group order). A buff   *)
@@ -39,7 +39,7 @@
 (*      tower built/upgraded/transformed by an action updates (and can     *)
 (*      attack, cooldown starts at 0) in the same tick. Modeled as the     *)
 (*      phase variable; paused ticks execute actions but skip updates.     *)
-(*  T2. Upgrade/transform create the new tower first (Tower._ready runs:   *)
+(* Upgrade/transform create the new tower first (Tower._ready runs: *)
 (*      items, oils, level/experience, kill/damage stats, and buff groups  *)
 (*      are inherited from the preceding tower; wisdom/innate/specials     *)
 (*      modifiers, a fresh permanent triggers buff, auras, and autocasts   *)
@@ -51,7 +51,7 @@
 (*      Upgrade/transform verify transform_is_allowed (chrono jumper can   *)
 (*      clear it); sell does not check it. Economy accounting for these     *)
 (*      actions is in Economy.tla and is not repeated here.                *)
-(*  T3. Stacking is by buff type unique name (owner script path +          *)
+(* Stacking is by buff type unique name (owner script path + *)
 (*      variable name), not by caster. For tower-owned buffs of the same   *)
 (*      family, tier beats level: a higher-tier application removes the    *)
 (*      active buff (cleanup, no expire) and creates a new one whatever    *)
@@ -60,7 +60,7 @@
 (*      with slight differences in Aura. Otherwise higher level upgrades   *)
 (*      the active instance in place, equal level refreshes it, and lower  *)
 (*      level is discarded without even refreshing duration.               *)
-(*  T4. Upgrade/refresh mutate the old instance: caster, tower family/     *)
+(* Upgrade/refresh mutate the old instance: caster, tower family/ *)
 (*      tier, modifier, friendly flag, and original duration all stay      *)
 (*      from creation. Refresh (and upgrade) reset remaining duration to   *)
 (*      the ORIGINAL duration, which was computed once in Buff._ready as   *)
@@ -69,19 +69,19 @@
 (*      with a longer nominal duration does not lengthen the buff, and     *)
 (*      removal of the refreshing caster does not remove a buff whose      *)
 (*      recorded caster is someone else.                                   *)
-(*  T5. Stacking runs before validity checks in BuffType._apply_internal.  *)
+(* Stacking runs before validity checks in BuffType._apply_internal. *)
 (*      A zero/negative-duration application (or one to a unit queued     *)
 (*      for deletion) creates no buff and fires no CREATE, but if an       *)
 (*      active buff exists it can still upgrade/refresh it, and a          *)
 (*      higher-tier zero-duration application removes the active buff      *)
 (*      and replaces it with nothing. Modeled as duration 0;              *)
 (*      NoZeroApplyEffectInv is expected to FAIL (TowersFindings.cfg).     *)
-(*  T6. apply_to_unit_permanent sets purgable=false on the RETURNED buff   *)
+(* apply_to_unit_permanent sets purgable=false on the RETURNED buff *)
 (*      after applying. When stacking returns a pre-existing timed buff    *)
 (*      (refresh/upgrade/discard), that buff becomes non-purgable while    *)
 (*      keeping its old finite duration. Modeled as duration -1 clearing   *)
 (*      purgable on upgrade/refresh.                                        *)
-(*  T7. Removal causes differ in events but share one cleanup: expire      *)
+(* Removal causes differ in events but share one cleanup: expire *)
 (*      (EXPIRE then CLEANUP), purge (PURGE then CLEANUP), aura removal    *)
 (*      (EXPIRE then CLEANUP, per original-engine docs), target death      *)
 (*      (DEATH then CLEANUP), target/caster/buff-type tree exit and        *)
@@ -91,12 +91,12 @@
 (*      if the buff is already queued for deletion. Periodic timers are    *)
 (*      created before the duration timer, so in multiplayer uid order a   *)
 (*      periodic event due the same tick fires before expiry.              *)
-(*  T8. Unit.purge_buff is documented as removing the most recent buff     *)
+(* Unit.purge_buff is documented as removing the most recent buff *)
 (*      but iterates _buff_list from the front and breaks on the first     *)
 (*      purgable buff with matching friendly flag: it removes the OLDEST   *)
 (*      matching buff. Modeled with the order sequence;                    *)
 (*      PurgeMostRecentInv is expected to FAIL (TowersFindings.cfg).       *)
-(*  T9. Aura takeover by level does not track the target. Aura keeps a     *)
+(* Aura takeover by level does not track the target. Aura keeps a *)
 (*      _target_list of units it created the effect on; if the effect      *)
 (*      already exists from another aura and this aura is stronger by      *)
 (*      level, _change_buff_level_to_this_aura_level changes level and     *)
@@ -106,14 +106,14 @@
 (*      no longer matches) and the second never tries (not tracked), so    *)
 (*      the permanent, non-purgable aura effect stays until the recorded   *)
 (*      caster exits the tree. AuraInRangeInv is expected to FAIL.         *)
-(* T10. Aura level-down is approximate: _on_caster_level_changed compares   *)
+(* Aura level-down is approximate: _on_caster_level_changed compares *)
 (*      buff level against the caster's unit level, not the aura level     *)
 (*      (level + level_add * caster level), then sets the aura level and   *)
 (*      emits REFRESH; it only iterates tracked targets, and the comment   *)
 (*      admits a two-aura level-down dips for 0.2 s until the next tick.    *)
 (*      Aura refresh() likewise only reaches in-range buffs whose          *)
 (*      recorded caster is this tower.                                     *)
-(* T11. disable_stacking_behavior (tower/item triggers buffs, item aura    *)
+(* disable_stacking_behavior (tower/item triggers buffs, item aura *)
 (*      carriers) allows multiple instances with the same unique name:     *)
 (*      two same-id items on one tower create two triggers buffs named     *)
 (*      item-<id>-_triggers_bt. _buff_list holds both, but _buff_map       *)
@@ -123,25 +123,25 @@
 (*      still active. Modeled as dupIds/dupMap on the target unit to       *)
 (*      share the map/list accounting; in code the reachable case is on    *)
 (*      a tower. DupMapCompleteInv is expected to FAIL.                    *)
-(* T12. Modifier accounting is incremental, never recomputed: add applies  *)
+(* Modifier accounting is incremental, never recomputed: add applies *)
 (*      value_base + level_add * buff level, set_level subtracts the old   *)
 (*      level and adds the new, removal subtracts the current level.       *)
 (*      Direct modifiers (wisdom/innate/specials/items) instead scale      *)
 (*      with unit level via set_level; buff modifiers do not react to      *)
 (*      target level changes. ModifierEqInv checks the incremental total  *)
 (*      against the sum over active buffs.                                 *)
-(* T13. Stun/silence/ethereal are plain counters incremented on buff       *)
+(* Stun/silence/ethereal are plain counters incremented on buff *)
 (*      CREATE and decremented on CLEANUP (cb_stun/cb_silence), with no    *)
 (*      floor: a cleanup without a matching create (or vice versa) would  *)
 (*      drive the count negative and remove_stun would miss the == 0       *)
 (*      effect-destroy edge. Stun also has diminishing returns: a 0.3 s    *)
 (*      periodic randomly cancels it after 15-30 s total stun. Counters    *)
 (*      are abstracted into modifier/cleanup accounting here.             *)
-(* T14. Attack cooldown is not a ManualTimer: Tower.update clamps it to   *)
+(* Attack cooldown is not a ManualTimer: Tower.update clamps it to *)
 (*      the current attack period, decrements by delta, and on attack     *)
 (*      adds the period (not sets), so lag does not skip attacks; a        *)
 (*      stunned tower does not decrement cooldown at all. A replacement    *)
-(*      tower starts at cooldown 0 (T2). Modeled as cooldownReady with a   *)
+(* tower starts at cooldown 0. Modeled as cooldownReady with a *)
 (*      two-tick abstract period.                                          *)
 (***************************************************************************)
 EXTENDS Integers, FiniteSets, Sequences, TLC
@@ -169,27 +169,27 @@ VARIABLES
     tick, phase,
     towerTier,      \* 0 = empty slot, else 1..2 (abstracted tiers)
     towerFamily,    \* 0 = empty, else 1..2
-    towerGen,       \* generation of the tower in the slot (T2)
+    towerGen,       \* generation of the tower in the slot
     towerLevel,     \* inherited across upgrade/transform, reset on build
-    cooldownReady,  \* attack cooldown elapsed (T14)
-    triggers,       \* permanent triggers buff of the current tower (T2)
+    cooldownReady,  \* attack cooldown elapsed
+    triggers,       \* permanent triggers buff of the current tower
     targetAlive,    \* the creep receiving buffs
     inRange,        \* creep inside the slot aura's range
     buff,           \* buff[t]: active instance record or NoBuff
-    order,          \* Unit._buff_list order of stacking types (T8)
-    dupIds,         \* stacking-disabled instances present (T11)
-    dupMap,         \* instance _buff_map points at, 0 = no entry (T11)
-    tracked,        \* auras whose _target_list contains the creep (T9)
+    order,          \* Unit._buff_list order of stacking types
+    dupIds,         \* stacking-disabled instances present
+    dupMap,         \* instance _buff_map points at, 0 = no entry
+    tracked,        \* auras whose _target_list contains the creep
     auraOutTicked,  \* ghost: aura ticked while creep out of range
-    modifier,       \* incremental modifier total on the creep (T12)
+    modifier,       \* incremental modifier total on the creep
     created, cleaned, expired, purged,  \* ghost lifecycle counters
     periodicCount, attacks, deaths,     \* ghost counters
-    timersDone,     \* manual timers processed this tick (T1)
-    fired,          \* types whose periodic event fired this tick (T7)
+    timersDone,     \* manual timers processed this tick
+    fired,          \* types whose periodic event fired this tick
     attackedThisTick,
-    purgeWasOldest, \* ghost: purge removed oldest, not most recent (T8)
-    zeroApplyChanged, \* ghost: zero-duration apply changed state (T5)
-    lastReplaceLevel, lastReplaceGen    \* ghost inheritance check (T2)
+    purgeWasOldest, \* ghost: purge removed oldest, not most recent
+    zeroApplyChanged, \* ghost: zero-duration apply changed state
+    lastReplaceLevel, lastReplaceGen    \* ghost inheritance check
 
 vars == <<tick, phase, towerTier, towerFamily, towerGen, towerLevel,
           cooldownReady, triggers, targetAlive, inRange, buff, order,
@@ -208,7 +208,7 @@ ActiveCount(bf, dup) ==
     Cardinality({t \in Types : bf[t].active}) + Cardinality(dup)
 
 \* Remove the stacking buffs in R (cleanup accounting shared by all
-\* removal causes, T7). Caller sets expired/purged and other variables.
+\* removal causes). Caller sets expired/purged and other variables.
 RemoveBuffs(R) ==
     /\ buff' = [t \in Types |-> IF t \in R THEN NoBuff ELSE buff[t]]
     /\ order' = SelectSeq(order, LAMBDA x : x \notin R)
@@ -230,7 +230,7 @@ Init ==
     /\ purgeWasOldest = FALSE /\ zeroApplyChanged = FALSE
     /\ lastReplaceLevel = 0 /\ lastReplaceGen = 0
 
-\* ---- Tower lifecycle (Action phase: serialized actions, T1/T2) ----
+\* ---- Tower lifecycle (Action phase: serialized actions) ----
 
 Build(family) ==
     /\ phase = "Action" /\ towerTier = 0 /\ towerGen < MaxGen
@@ -272,7 +272,7 @@ Transform(newFamily, newTier) ==
 
 Sell ==
     /\ phase = "Action" /\ towerTier > 0
-    \* no transformAllowed check on sell (T2)
+    \* no transformAllowed check on sell
     /\ LET R == {t \in Types : buff[t].active /\ buff[t].gen = towerGen
                             /\ buff[t].caster = "slot"}
        IN
@@ -309,9 +309,9 @@ GainLevel ==
                   purgeWasOldest, zeroApplyChanged, lastReplaceLevel,
                   lastReplaceGen>>
 
-\* ---- Buff application and stacking (T3-T6) ----
+\* ---- Buff application and stacking ----
 
-\* duration: 1..2 timed ticks, -1 permanent, 0 invalid (T5/T6).
+\* duration: 1..2 timed ticks, -1 permanent, 0 invalid.
 \* Caster "slot" is the tower in the slot (tier/family/gen must match);
 \* caster "ext" is another tower of the given tier/family.
 ApplyBuff(t, level, tier, family, caster, duration) ==
@@ -322,7 +322,7 @@ ApplyBuff(t, level, tier, family, caster, duration) ==
     /\ caster = "slot" => (towerTier = tier /\ towerFamily = family)
     \* Bounds abstraction: external casters are family 1 (the slot tower
     \* provides the other family), and buff2 is a plain purgable buff
-    \* whose only job is buff_list order for purge (T8); buff1 carries
+    \* whose only job is buff_list order for purge; buff1 carries
     \* the full stacking parameter space.
     /\ caster = "ext" => family = 1
     /\ t = "buff2" => (level = 1 /\ tier = 1 /\ family = 1
@@ -337,14 +337,14 @@ ApplyBuff(t, level, tier, family, caster, duration) ==
                       purgable |-> duration /= -1, aura |-> FALSE]
        IN
        /\ ~tierLoses
-       /\ \/ \* create (invalid duration creates nothing: excluded, T5)
+       /\ \/ \* create (invalid duration creates nothing: excluded)
              /\ ~old.active /\ duration /= 0 /\ created < MaxCreated
              /\ buff' = [buff EXCEPT ![t] = newRec]
              /\ order' = Append(order, t)
              /\ created' = created + 1 /\ cleaned' = cleaned
              /\ zeroApplyChanged' = zeroApplyChanged
-          \/ \* higher tier same family replaces (T3); duration 0
-             \* removes and replaces with nothing (T5)
+          \/ \* higher tier same family replaces; duration 0
+             \* removes and replaces with nothing
              /\ tierWins
              /\ IF duration = 0
                 THEN /\ buff' = [buff EXCEPT ![t] = NoBuff]
@@ -357,8 +357,8 @@ ApplyBuff(t, level, tier, family, caster, duration) ==
                      /\ created' = created + 1 /\ cleaned' = cleaned + 1
                      /\ zeroApplyChanged' = zeroApplyChanged
           \/ \* upgrade in place: old caster/tier/family/original stay,
-             \* remaining resets to original (T4); permanent apply
-             \* clears purgable (T6); zero duration still upgrades (T5)
+             \* remaining resets to original; permanent apply
+             \* clears purgable; zero duration still upgrades
              /\ old.active /\ ~tierWins /\ level > old.level
              /\ buff' = [buff EXCEPT ![t] =
                     [old EXCEPT !.level = level,
@@ -367,7 +367,7 @@ ApplyBuff(t, level, tier, family, caster, duration) ==
              /\ order' = order
              /\ created' = created /\ cleaned' = cleaned
              /\ zeroApplyChanged' = (zeroApplyChanged \/ duration = 0)
-          \/ \* refresh in place (T4/T5/T6 as above)
+          \/ \* refresh in place (as above)
              /\ old.active /\ ~tierWins /\ level = old.level
              /\ old.remaining < old.original
              /\ buff' = [buff EXCEPT ![t] =
@@ -384,7 +384,7 @@ ApplyBuff(t, level, tier, family, caster, duration) ==
                   fired, attackedThisTick, purgeWasOldest,
                   lastReplaceLevel, lastReplaceGen>>
 
-\* ---- Aura (T9/T10): 0.2 s timer, abstracted to the Timers phase ----
+\* ---- Aura: 0.2 s timer, abstracted to the Timers phase ----
 
 AuraTick(aura, level, tier, family) ==
     /\ phase = "Timers" /\ targetAlive
@@ -402,7 +402,7 @@ AuraTick(aura, level, tier, family) ==
        IN
        IF ~inRange
        THEN \* out of range: only tracked targets are even considered
-            \* for removal, and only if recorded caster matches (T9)
+            \* for removal, and only if recorded caster matches
             /\ tracked' = tracked \ {aura}
             /\ auraOutTicked' = auraOutTicked \cup {aura}
             /\ dupIds' = dupIds
@@ -421,7 +421,7 @@ AuraTick(aura, level, tier, family) ==
                   /\ tracked' = tracked \cup {aura}
                   /\ created' = created + 1 /\ cleaned' = cleaned
                   /\ expired' = expired
-               \/ \* tier takeover recreates and tracks (T9)
+               \/ \* tier takeover recreates and tracks
                   /\ old.active /\ old.family = family /\ tier > old.tier
                   /\ created < MaxCreated
                   /\ buff' = [buff EXCEPT !["aura"] = newRec]
@@ -431,7 +431,7 @@ AuraTick(aura, level, tier, family) ==
                   /\ created' = created + 1 /\ cleaned' = cleaned + 1
                   /\ expired' = expired + 1
                \/ \* level takeover / increase: level and recorded caster
-                  \* change, tier/family stay, target NOT tracked (T9)
+                  \* change, tier/family stay, target NOT tracked
                   /\ old.active /\ level > old.level
                   /\ ~(old.family = family /\ tier > old.tier)
                   /\ buff' = [buff EXCEPT !["aura"] =
@@ -447,7 +447,7 @@ AuraTick(aura, level, tier, family) ==
                   timersDone, fired, attackedThisTick, purgeWasOldest,
                   zeroApplyChanged, lastReplaceLevel, lastReplaceGen>>
 
-\* Caster level-down reaches only tracked targets (T10).
+\* Caster level-down reaches only tracked targets.
 AuraLevelDown(aura, newLevel) ==
     /\ phase = "Towers" /\ aura \in tracked
     /\ buff["aura"].active /\ buff["aura"].caster = aura
@@ -463,7 +463,7 @@ AuraLevelDown(aura, newLevel) ==
                   purgeWasOldest, zeroApplyChanged, lastReplaceLevel,
                   lastReplaceGen>>
 
-\* ---- Stacking-disabled duplicates and the buff map (T11) ----
+\* ---- Stacking-disabled duplicates and the buff map ----
 
 DupAdd(id) ==
     /\ phase = "Action" /\ targetAlive /\ id \in 1..2 /\ id \notin dupIds
@@ -481,7 +481,7 @@ DupAdd(id) ==
 DupRemove(id) ==
     /\ phase = "Action" /\ id \in dupIds
     /\ dupIds' = dupIds \ {id}
-    /\ dupMap' = 0   \* erased by name, whoever it pointed at (T11)
+    /\ dupMap' = 0   \* erased by name, whoever it pointed at
     /\ cleaned' = cleaned + 1
     /\ modifier' = ModifierOf(buff, dupIds')
     /\ UNCHANGED <<tick, phase, towerTier, towerFamily, towerGen,
@@ -491,7 +491,7 @@ DupRemove(id) ==
                   timersDone, fired, attackedThisTick, purgeWasOldest,
                   zeroApplyChanged, lastReplaceLevel, lastReplaceGen>>
 
-\* ---- Timers: periodic before expiry (T1/T7) ----
+\* ---- Timers: periodic before expiry ----
 
 PeriodicFire(t) ==
     /\ phase = "Timers" /\ buff[t].active /\ buff[t].remaining > 0
@@ -528,7 +528,7 @@ TimerTick ==
                   attackedThisTick, purgeWasOldest, zeroApplyChanged,
                   lastReplaceLevel, lastReplaceGen>>
 
-\* ---- Purge, death, caster/buff-type exit (T7/T8) ----
+\* ---- Purge, death, caster/buff-type exit ----
 
 Purge ==
     /\ phase \in {"Projectiles", "Towers"} /\ targetAlive
@@ -609,7 +609,7 @@ BuffTypeExit(t) ==
                   timersDone, fired, attackedThisTick, purgeWasOldest,
                   zeroApplyChanged, lastReplaceLevel, lastReplaceGen>>
 
-\* ---- Phase advance (T1) ----
+\* ---- Phase advance ----
 
 AdvancePhase ==
     /\ phase /= "Towers"
@@ -627,7 +627,7 @@ NextTick ==
     /\ phase = "Towers" /\ tick < MaxTick
     /\ tick' = tick + 1 /\ phase' = "Action"
     /\ timersDone' = FALSE /\ fired' = {}
-    \* two-tick abstract attack period (T14)
+    \* two-tick abstract attack period
     /\ cooldownReady' = (towerTier > 0 /\ ~attackedThisTick)
     /\ attackedThisTick' = FALSE
     /\ UNCHANGED <<towerTier, towerFamily, towerGen, towerLevel, triggers,
@@ -706,10 +706,10 @@ TypeOK ==
     /\ purgeWasOldest \in BOOLEAN /\ zeroApplyChanged \in BOOLEAN
     /\ lastReplaceLevel \in 0..2 /\ lastReplaceGen \in 0..MaxGen
 
-\* Incremental modifier total equals sum over active buffs (T12).
+\* Incremental modifier total equals sum over active buffs.
 ModifierEqInv == modifier = ModifierOf(buff, dupIds)
 
-\* Every created instance is active or cleaned up exactly once (T7).
+\* Every created instance is active or cleaned up exactly once.
 CleanupEqInv == created = cleaned + ActiveCount(buff, dupIds)
 
 \* _buff_list order is exactly the active stacking types, no duplicates.
@@ -718,33 +718,33 @@ OrderInv ==
     /\ \A i \in 1..Len(order) : buff[order[i]].active
     /\ \A i, j \in 1..Len(order) : i /= j => order[i] /= order[j]
 
-\* Timed buffs have 1..original remaining; permanent have -1 (T4).
+\* Timed buffs have 1..original remaining; permanent have -1.
 RemainingInv ==
     \A t \in Types : buff[t].active =>
         \/ (buff[t].remaining = -1 /\ buff[t].original = -1)
         \/ (1 <= buff[t].remaining /\ buff[t].remaining <= buff[t].original)
 
-\* Aura effects and duplicates are never purgable (T6/T9/T11).
+\* Aura effects and duplicates are never purgable.
 PurgableInv ==
     /\ buff["aura"].active => ~buff["aura"].purgable
     /\ \A t \in NormalTypes :
          buff[t].active /\ buff[t].original = -1 => ~buff[t].purgable
 
 \* A buff recorded as cast by the slot tower belongs to the current
-\* generation: replacement/sell removed the old generation's buffs (T2).
+\* generation: replacement/sell removed the old generation's buffs.
 SlotCasterInv ==
     \A t \in Types :
         buff[t].active /\ buff[t].caster = "slot" =>
             towerTier > 0 /\ buff[t].gen = towerGen
 
-\* Tower presence and its triggers buff agree (T2). Items, buff
-\* groups, and buffs on the tower itself are not modeled (T2).
+\* Tower presence and its triggers buff agree. Items, buff
+\* groups, and buffs on the tower itself are not modeled.
 TowerStateInv ==
     /\ triggers = (towerTier > 0)
     /\ towerTier = 0 => towerFamily = 0 /\ towerLevel = 0
     /\ towerTier > 0 => towerFamily \in 1..2 /\ towerLevel \in 1..2
 
-\* Level is inherited across replacement, never reset by it (T2).
+\* Level is inherited across replacement, never reset by it.
 InheritanceInv ==
     towerTier > 0 /\ towerGen = lastReplaceGen /\ lastReplaceGen > 0 =>
         towerLevel >= lastReplaceLevel
@@ -754,7 +754,7 @@ TargetInv ==
     /\ ~targetAlive => ActiveCount(buff, dupIds) = 0 /\ order = <<>>
     /\ dupMap /= 0 => dupMap \in dupIds
 
-\* Expiry happens in the Timers phase, before towers act (T1/T7):
+\* Expiry happens in the Timers phase, before towers act:
 \* in the Towers phase timers are done and no timed buff is at 0.
 PhaseInv ==
     /\ phase \in {"Creeps", "Projectiles", "Towers"} => timersDone
@@ -763,19 +763,19 @@ PhaseInv ==
 
 \* ---- Textbook expectations the code does not meet (findings) ----
 
-\* T9: after an aura ticks with the creep out of range, its effect is gone.
+\* After an aura ticks with the creep out of range, its effect is gone.
 AuraInRangeInv ==
     \A a \in Auras :
         a \in auraOutTicked =>
             ~(buff["aura"].active /\ buff["aura"].caster = a)
 
-\* T8: purge removes the most recent purgable buff, per the comment.
+\* Purge removes the most recent purgable buff, per the comment.
 PurgeMostRecentInv == ~purgeWasOldest
 
-\* T11: get_buff_of_type finds an instance whenever one is active.
+\* Get_buff_of_type finds an instance whenever one is active.
 DupMapCompleteInv == dupIds /= {} => dupMap /= 0
 
-\* T5: a zero-duration application changes nothing.
+\* A zero-duration application changes nothing.
 NoZeroApplyEffectInv == ~zeroApplyChanged
 
 \* ---- Action properties ----
