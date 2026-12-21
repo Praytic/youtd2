@@ -42,6 +42,7 @@ func _ready() -> void:
 	SimBus.child_creep_created.connect(_on_child_creep_created)
 	SimBus.buff_applied.connect(_on_buff_applied)
 	SimBus.buff_removed.connect(_on_buff_removed)
+	SimBus.buff_purge_selected.connect(_on_buff_purge_selected)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -203,6 +204,18 @@ func _on_buff_removed(
 ) -> void:
 	var line_format: String = "buff_removed buff_type=%s target_uid=%d caster_uid=%d cause=%s cleanup_done_before=%s"
 	_write_line(line_format % [buff_type_name, target_uid, caster_uid, cause, str(cleanup_done)])
+
+
+func _on_buff_purge_selected(
+	target_uid: int,
+	friendly: bool,
+	buff_count: int,
+	selected_index: int,
+	buff_type_name: String,
+) -> void:
+	var line_format: String = "buff_purge_selected target_uid=%d friendly=%s buff_count=%d "
+	line_format += "selected_index=%d buff_type=%s"
+	_write_line(line_format % [target_uid, str(friendly), buff_count, selected_index, buff_type_name])
 
 
 func _on_child_creep_created(player_id: int, level: int, kind: String) -> void:
