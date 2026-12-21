@@ -263,6 +263,47 @@ signal buff_purge_selected(
 	selected_index: int,
 	buff_type_name: String,
 )
+# An aura timer tick decided on one unit in range.
+# takeover_kind names the decision: "create" when
+# no buff of the aura type was active and a new one
+# was applied, "tier" when a lower tier buff from
+# the same family was removed and a new one was
+# applied in its place, "level" when the active
+# buff level was raised to this aura level and its
+# giver was changed to this caster, and "none"
+# when the active buff was left as it was.
+# target_appended says whether this tick appended
+# the unit to the aura target list, which only the
+# create and tier branches do, so a level takeover
+# reads false even though the tick changed the
+# giver, without appending the unit.
+# The caster emits nothing when the aura skips it.
+# Maps to the Towers spec AuraTick action and would
+# catch an untracked takeover in a real trace. The
+# producer reads the unit ids only when a subscriber
+# listens.
+signal aura_target_resolved(
+	caster_uid: int,
+	target_uid: int,
+	buff_type_name: String,
+	takeover_kind: String,
+	target_appended: bool,
+)
+# An aura timer tick finished. aura_values holds
+# the aura level, tower tier and tower family, in
+# that order, with tier and family reading -1 when
+# the aura effect is not owned by a tower. counts
+# holds the in-range count as the range check
+# returned it, before the caster skip, and the
+# aura target list size at tick entry and after
+# the tick, so the entry size still counts targets
+# the tick then drops as invalid or out of range.
+# The per-target decisions of the same tick arrive
+# as aura_target_resolved events before this one.
+# Maps to the Towers spec AuraTick action. The
+# producer reads the ids and values only when a
+# subscriber listens.
+signal aura_tick_completed(caster_uid: int, buff_type_name: String, aura_values: Array, counts: Array)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
