@@ -237,6 +237,20 @@ func _start_wave(source: String):
 	_start_wave_action_cooldown_timer.start(START_WAVE_ACTION_COOLDOWN)
 
 
+# Announce the outcome the local player observed,
+# after the team game_win or game_lose signal ran.
+# Other teams this client simulates emit nothing
+# here, and no subscriber means one check per game
+# end.
+func _emit_local_game_outcome_observed(outcome: String):
+	if !SimBus.local_game_outcome_observed.has_connections() || !is_local():
+		return
+
+	var local_player: Player = PlayerManager.get_local_player()
+	var player_id: int = local_player.get_id() if local_player != null else -1
+	SimBus.local_game_outcome_observed.emit(player_id, _id, outcome, _finished_the_game, Globals.game_is_neverending())
+
+
 func _do_game_win():
 	if SimBus.game_won.has_connections():
 		SimBus.game_won.emit(_level, _lives, _finished_the_game)
@@ -259,6 +273,7 @@ func _do_game_win():
 		convert_local_player_score_to_exp()
 
 	game_win.emit()
+	_emit_local_game_outcome_observed("won")
 
 	var COLOR_LIST: Array[Color] = [Color.WHITE, Color.FOREST_GREEN, Color.CYAN, Color.VIOLET, Color.GOLD, Color.PINK, Color.ORANGE]
 
@@ -304,6 +319,7 @@ func _do_game_lose():
 		convert_local_player_score_to_exp()
 
 	game_lose.emit()
+	_emit_local_game_outcome_observed("lost")
 
 	for player in _player_list:
 		player.emit_game_lose_signal()

@@ -381,6 +381,28 @@ signal checksums_verified(tick: int, mismatch_found: bool, desynced_player_ids: 
 # producer reads the local player only when a
 # subscriber listens.
 signal desync_notification_received(tick: int, player_id: int)
+# The local team emitted its game_win or game_lose
+# signal on this client, and every handler of that
+# signal has run. outcome is "won" or "lost" and
+# player_id is the local player, or -1 when that
+# player is not known. team_id names the local team,
+# because the game_won and game_lost entry events
+# carry no team and fire for every team this client
+# simulates. This event fires for the local team
+# alone, so it is the outcome the local player
+# observed. It arrives right after that signal,
+# before the win effects and before the per-player
+# lose signals. finished is the team finished
+# flag at that point: a loss always
+# sets it, and a win sets it outside neverending
+# mode. neverending names that mode, where a win
+# leaves finished false and play continues, so a
+# later loss in the same game reads as a second
+# event here. Maps to the Consistency spec EndWin
+# and EndLose actions and the observed outcome
+# snapshots. The producer reads the local player
+# only when a subscriber listens.
+signal local_game_outcome_observed(player_id: int, team_id: int, outcome: String, finished: bool, neverending: bool)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 

@@ -50,6 +50,7 @@ func _ready() -> void:
 	SimBus.unit_buff_removed.connect(_on_unit_buff_removed)
 	SimBus.checksums_verified.connect(_on_checksums_verified)
 	SimBus.desync_notification_received.connect(_on_desync_notification_received)
+	SimBus.local_game_outcome_observed.connect(_on_local_game_outcome_observed)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -290,6 +291,18 @@ func _on_checksums_verified(
 
 func _on_desync_notification_received(tick: int, player_id: int) -> void:
 	_write_line("desync_notification_received tick=%d player_id=%d" % [tick, player_id])
+
+
+func _on_local_game_outcome_observed(
+	player_id: int,
+	team_id: int,
+	outcome: String,
+	finished: bool,
+	neverending: bool,
+) -> void:
+	var line_format: String = "local_game_outcome_observed player_id=%d team_id=%d outcome=%s "
+	line_format += "finished=%s neverending=%s"
+	_write_line(line_format % [player_id, team_id, outcome, str(finished), str(neverending)])
 
 
 func _on_child_creep_created(player_id: int, level: int, kind: String) -> void:
