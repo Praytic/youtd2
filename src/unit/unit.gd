@@ -1092,6 +1092,16 @@ func _killed_by_unit(caster: Unit):
 			if item_dropped:
 				creep.drop_item(caster, true)
 
+	if creep != null && SimBus.creep_killed.has_connections():
+		var bounty: int = 0
+
+		if caster != null:
+			bounty = caster._get_bounty_for_target(self)
+
+		var player: Player = get_player()
+		var lives_after: float = player.get_team().get_lives_percent()
+		SimBus.creep_killed.emit(player.get_id(), creep.get_spawn_level(), bounty, lives_after)
+
 	remove_from_game()
 
 

@@ -375,6 +375,10 @@ func _deal_damage_to_portal():
 	var team: Team = player.get_team()
 
 	team.modify_lives(-damage_to_portal)
+
+	if SimBus.creep_leaked.has_connections():
+		SimBus.creep_leaked.emit(player.get_id(), get_spawn_level(), damage_to_portal, team.get_lives_percent())
+
 	team.play_portal_damage_sfx()
 
 	var effect: int = Effect.create_simple_at_unit("res://src/effects/silence_area.tscn", self)
