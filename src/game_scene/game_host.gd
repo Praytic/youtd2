@@ -374,6 +374,7 @@ func _verify_checksums(tick: int):
 	var player_list: Array[Player] = PlayerManager.get_undropped_player_list()
 
 	var desynced_players: Array[String] = []
+	var desynced_player_ids: Array[int] = []
 
 	for player in player_list:
 		var player_id: int = player.get_id()
@@ -385,6 +386,12 @@ func _verify_checksums(tick: int):
 			var player_name: String = player.get_player_name()
 			var peer_id: int = player.get_peer_id()
 			desynced_players.append("%s (peer %d)" % [player_name, peer_id])
+
+			if SimBus.checksums_verified.has_connections():
+				desynced_player_ids.append(player_id)
+
+	var indicator_player_id: int = authority_player_id if desync_detected && !_showed_desync_indicator else -1
+	SimBus.checksums_verified.emit(tick, desync_detected, desynced_player_ids, indicator_player_id)
 
 	if desync_detected && !_showed_desync_indicator:
 		_log_desync_detected(tick, authority_player, desynced_players, player_to_checksum)

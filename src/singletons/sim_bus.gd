@@ -350,6 +350,37 @@ signal unit_buff_added(target_uid: int, buff_type_name: String, buff_list_size: 
 # unit id and the sizes only when a subscriber
 # listens.
 signal unit_buff_removed(target_uid: int, buff_type_name: String, buff_list_size: int, buff_map_size: int)
+# Host compared every undropped player checksum for
+# this tick against the authority checksum, after all
+# of them arrived. mismatch_found says whether any
+# checksum differed. desynced_player_ids names the
+# players whose checksum differed, in player list
+# order. It stays empty when every checksum matched,
+# and also when no subscriber listens, because the
+# host builds it only then. indicator_player_id is
+# the authority player when this check shows the HUD
+# desync indicator on the host client, and -1 when
+# it shows none. The indicator is latched, so only
+# the first detected mismatch shows it and a later
+# mismatch reads -1 here. No client other than the
+# host shows it. The event arrives after the outcome
+# is decided and before any desync notification goes
+# out. Maps to the Consistency spec ChecksumCheck
+# action.
+signal checksums_verified(tick: int, mismatch_found: bool, desynced_player_ids: Array[int], indicator_player_id: int)
+# A client received the host desync notification for
+# this tick. player_id is the local player of the
+# receiving client, and -1 when that player is not
+# known. The host sends the notification only on the
+# first detected mismatch, to every undropped player.
+# The receiving client only logs it and sends back
+# its stored checksum data. It shows no HUD
+# indicator, so a trace keeps the indicator on the
+# host client alone. Maps to the notified clients of
+# the Consistency spec ChecksumCheck action. The
+# producer reads the local player only when a
+# subscriber listens.
+signal desync_notification_received(tick: int, player_id: int)
 
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 

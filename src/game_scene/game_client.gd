@@ -185,6 +185,11 @@ func set_lagging_players(lagging_player_list: Array):
 func receive_desync_notification(tick: int):
 	push_error("!!! DESYNC NOTIFICATION received from server for tick %d !!!" % tick)
 
+	if SimBus.desync_notification_received.has_connections():
+		var local_player: Player = PlayerManager.get_local_player()
+		var local_player_id: int = local_player.get_id() if local_player != null else -1
+		SimBus.desync_notification_received.emit(tick, local_player_id)
+
 	if _checksum_data_map.has(tick):
 		var checksum_data: Dictionary = _checksum_data_map[tick]
 		_game_host.receive_checksum_data_from_client.rpc_id(1, tick, checksum_data)

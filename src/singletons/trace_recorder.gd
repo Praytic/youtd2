@@ -48,6 +48,8 @@ func _ready() -> void:
 	SimBus.tower_lifecycle_action_executed.connect(_on_tower_lifecycle_action_executed)
 	SimBus.unit_buff_added.connect(_on_unit_buff_added)
 	SimBus.unit_buff_removed.connect(_on_unit_buff_removed)
+	SimBus.checksums_verified.connect(_on_checksums_verified)
+	SimBus.desync_notification_received.connect(_on_desync_notification_received)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -265,6 +267,29 @@ func _on_unit_buff_added(target_uid: int, buff_type_name: String, buff_list_size
 func _on_unit_buff_removed(target_uid: int, buff_type_name: String, buff_list_size: int, buff_map_size: int) -> void:
 	var line_format: String = "unit_buff_removed target_uid=%d buff_type=%s buff_list_size=%d buff_map_size=%d"
 	_write_line(line_format % [target_uid, buff_type_name, buff_list_size, buff_map_size])
+
+
+func _on_checksums_verified(
+	tick: int,
+	mismatch_found: bool,
+	desynced_player_ids: Array[int],
+	indicator_player_id: int,
+) -> void:
+	var id_list: PackedStringArray = []
+
+	for desynced_player_id in desynced_player_ids:
+		id_list.append(str(desynced_player_id))
+
+	var line_format: String = "checksums_verified tick=%d mismatch_found=%s desynced_count=%d "
+	line_format += "desynced_player_ids=%s indicator_player_id=%d"
+	var line_values: Array = [
+		tick, str(mismatch_found), desynced_player_ids.size(), ",".join(id_list), indicator_player_id,
+	]
+	_write_line(line_format % line_values)
+
+
+func _on_desync_notification_received(tick: int, player_id: int) -> void:
+	_write_line("desync_notification_received tick=%d player_id=%d" % [tick, player_id])
 
 
 func _on_child_creep_created(player_id: int, level: int, kind: String) -> void:
