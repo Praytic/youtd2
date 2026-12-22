@@ -119,6 +119,43 @@ BalancesAfterMatch(p) ==
     /\ tomes'[p] = Line.tomesAfter
     /\ food'[p] = Line.foodAfter
 
+\* The shared head of every line-consuming step: a line remains, and
+\* it is the named event. AtTypedEvent adds the action type the line
+\* must carry.
+AtEvent(name) ==
+    /\ ln < Len(Trace)
+    /\ Line.event = name
+
+AtTypedEvent(name, ty) ==
+    /\ AtEvent(name)
+    /\ Line.actionType = ty
+
+\* The shared tail of every executed line: the balances after the
+\* action are the ones the line carries, the silent budget resets,
+\* and the line is consumed.
+ExecutedLine ==
+    /\ BalancesAfterMatch(Line.player)
+    /\ gapSilent' = 0
+    /\ ln' = ln + 1
+
+\* The shared tail of a consumed line that asserts no after
+\* balances: the silent budget resets and the line is consumed.
+ConsumedLine ==
+    /\ gapSilent' = 0
+    /\ ln' = ln + 1
+
+\* The shared head and tail of the silent steps: a line remains,
+\* the traced player owns it, and the per-gap silent budget is not
+\* yet spent.
+SilentHead ==
+    /\ ln < Len(Trace)
+    /\ gapSilent < 3
+    /\ Line.player = TracePlayer
+
+SilentTail ==
+    /\ UNCHANGED ln
+    /\ gapSilent' = gapSilent + 1
+
 TraceInit ==
     /\ Init
     /\ ln = 0
@@ -127,117 +164,83 @@ TraceInit ==
 \* An executed build line: the design spec's build action for the
 \* line's kind, with the balances before and after asserted.
 IsBuildExecuted ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "economy_action_executed"
-    /\ Line.actionType = 4
+    /\ AtTypedEvent("economy_action_executed", 4)
     /\ BalancesBeforeMatch(Line.player)
     /\ Build(Line.player, Line.kind)
-    /\ BalancesAfterMatch(Line.player)
-    /\ gapSilent' = 0
-    /\ ln' = ln + 1
+    /\ ExecutedLine
 
 \* An executed upgrade line: the line's first tower is the new tier
 \* the design spec's upgrade action produces from the replaced tower.
 IsUpgradeExecuted ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "economy_action_executed"
-    /\ Line.actionType = 5
+    /\ AtTypedEvent("economy_action_executed", 5)
     /\ Line.kind = UpgradeOf(Line.prevKind)
     /\ BalancesBeforeMatch(Line.player)
     /\ Upgrade(Line.player, Line.prevKind)
-    /\ BalancesAfterMatch(Line.player)
-    /\ gapSilent' = 0
-    /\ ln' = ln + 1
+    /\ ExecutedLine
 
 \* An executed transform line, random mode only, as in the code.
 IsTransformExecuted ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "economy_action_executed"
-    /\ Line.actionType = 6
+    /\ AtTypedEvent("economy_action_executed", 6)
     /\ BalancesBeforeMatch(Line.player)
     /\ Transform(Line.player, Line.prevKind, Line.kind)
-    /\ BalancesAfterMatch(Line.player)
-    /\ gapSilent' = 0
-    /\ ln' = ln + 1
+    /\ ExecutedLine
 
 \* An executed sell line.
 IsSellExecuted ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "economy_action_executed"
-    /\ Line.actionType = 7
+    /\ AtTypedEvent("economy_action_executed", 7)
     /\ BalancesBeforeMatch(Line.player)
     /\ Sell(Line.player, Line.kind)
-    /\ BalancesAfterMatch(Line.player)
-    /\ gapSilent' = 0
-    /\ ln' = ln + 1
+    /\ ExecutedLine
 
 \* An executed research line: no tower, gold and food unchanged,
 \* tomes drop by the research cost of the current level.
 IsResearchExecuted ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "economy_action_executed"
-    /\ Line.actionType = 17
+    /\ AtTypedEvent("economy_action_executed", 17)
     /\ BalancesBeforeMatch(Line.player)
     /\ Research(Line.player)
-    /\ BalancesAfterMatch(Line.player)
-    /\ gapSilent' = 0
-    /\ ln' = ln + 1
+    /\ ExecutedLine
 
 \* A rejected line of any of the five types: an asserting stutter.
 \* The balances the line carries are the balances the spec holds,
 \* and no spec variable changes, per the header.
 IsRejected ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "economy_action_rejected"
+    /\ AtEvent("economy_action_rejected")
     /\ Line.actionType \in {4, 5, 6, 7, 17}
     /\ Line.goldAfter = Line.goldBefore
     /\ Line.tomesAfter = Line.tomesBefore
     /\ Line.foodAfter = Line.foodBefore
     /\ BalancesBeforeMatch(Line.player)
     /\ UNCHANGED economyVars
-    /\ gapSilent' = 0
-    /\ ln' = ln + 1
+    /\ ConsumedLine
 
 \* A wave income line: the design spec's wave income action, with
 \* the gold before and after asserted and the upkeep and interest
 \* parts asserted to sum to the gold the payment added.
 IsWaveIncomePaid ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "wave_income_paid"
+    /\ AtEvent("wave_income_paid")
     /\ BalancesBeforeMatch(Line.player)
     /\ WaveIncome(Line.player)
-    /\ BalancesAfterMatch(Line.player)
     /\ Line.upkeep + Line.interest = Line.goldAfter - Line.goldBefore
-    /\ gapSilent' = 0
-    /\ ln' = ln + 1
+    /\ ExecutedLine
 
 \* Silent steps: external gold and tome changes, per the header.
 \* Each one moves exactly one balance of the traced player exactly
 \* onto the next line's before value for that balance, and each is
 \* charged against the per-gap silent budget.
 SilentBounty ==
-    /\ ln < Len(Trace)
-    /\ gapSilent < 3
-    /\ Line.player = TracePlayer
+    /\ SilentHead
     /\ Bounty(TracePlayer, Line.goldBefore - gold[TracePlayer])
-    /\ UNCHANGED ln
-    /\ gapSilent' = gapSilent + 1
+    /\ SilentTail
 
 SilentGoldDebit ==
-    /\ ln < Len(Trace)
-    /\ gapSilent < 3
-    /\ Line.player = TracePlayer
+    /\ SilentHead
     /\ GoldDebit(TracePlayer, gold[TracePlayer] - Line.goldBefore)
-    /\ UNCHANGED ln
-    /\ gapSilent' = gapSilent + 1
+    /\ SilentTail
 
 SilentTomeAdjust ==
-    /\ ln < Len(Trace)
-    /\ gapSilent < 3
-    /\ Line.player = TracePlayer
+    /\ SilentHead
     /\ TomeAdjust(TracePlayer, Line.tomesBefore - tomes[TracePlayer])
-    /\ UNCHANGED ln
-    /\ gapSilent' = gapSilent + 1
+    /\ SilentTail
 
 \* Once every line is consumed the behavior stutters here. A behavior
 \* that can take no step before this point is a deadlock, which is how
