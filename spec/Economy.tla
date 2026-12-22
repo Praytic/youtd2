@@ -166,10 +166,14 @@ vars == <<gold, tomes, food, foodCap, owned, stash, elemLevel, wave,
 \* Transform; what each execute then spends differs).
 CanAfford(p, k) == gold[p] >= Cost(k) /\ tomes[p] >= TomeCost(k)
 
-OwnedCost(p) == Cost("A1") * owned[p]["A1"] + Cost("A2") * owned[p]["A2"]
-              + Cost("B1") * owned[p]["B1"] + Cost("B2") * owned[p]["B2"]
-OwnedFood(p) == FoodCost("A1") * owned[p]["A1"] + FoodCost("A2") * owned[p]["A2"]
-              + FoodCost("B1") * owned[p]["B1"] + FoodCost("B2") * owned[p]["B2"]
+\* The per-kind weighted sum shared by OwnedCost and OwnedFood: the
+\* weight of each kind (a one-argument operator such as Cost or
+\* FoodCost) times the number of towers of that kind held.
+WeightedKindSum(counts, W(_)) ==
+    W("A1") * counts["A1"] + W("A2") * counts["A2"]
+  + W("B1") * counts["B1"] + W("B2") * counts["B2"]
+OwnedCost(p) == WeightedKindSum(owned[p], Cost)
+OwnedFood(p) == WeightedKindSum(owned[p], FoodCost)
 KindCount(counts) == counts["A1"] + counts["A2"] + counts["B1"] + counts["B2"]
 OwnedCount(p) == KindCount(owned[p])
 StashCount(p) == KindCount(stash[p])
