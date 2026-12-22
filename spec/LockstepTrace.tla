@@ -103,6 +103,21 @@ lockstepVars == <<hostRunning, hostTick, inProgress, sealedTicks, sealed,
 \* The line the next trace step must consume.
 Line == Trace[ln + 1]
 
+\* The next line is a log event of the given kind: every trace step
+\* that consumes a line starts with this guard.
+AtEvent(ev) == ln < Len(Trace) /\ Line.event = ev
+
+\* The shared body of the two action lines: the line names the host
+\* tick and the in-progress slot length at receipt, the design spec's
+\* submit step runs with the next sequential identifier, and the
+\* identifier and the line counter both advance.
+SubmitLine ==
+    /\ Line.tick = hostTick
+    /\ Line.slotLength = Len(inProgress)
+    /\ Submit(Line.player, nextId, "Normal")
+    /\ nextId' = nextId + 1
+    /\ ln' = ln + 1
+
 \* The actions a log line names, as a sequence of player and numeric type
 \* pairs, match a spec action sequence when they have the same length and
 \* every entry names the action's player; every numeric type maps to the
@@ -120,33 +135,22 @@ TraceInit ==
 \* in-progress slot. The line's slot length is the slot size before the
 \* append, and its tick is the host tick at receipt.
 IsActionAppended ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "action_appended"
-    /\ Line.tick = hostTick
-    /\ Line.slotLength = Len(inProgress)
-    /\ Submit(Line.player, nextId, "Normal")
-    /\ nextId' = nextId + 1
-    /\ ln' = ln + 1
+    /\ AtEvent("action_appended")
+    /\ SubmitLine
 
 \* A client action reaches the host while it waits for lagging players
 \* and is silently dropped. The line also carries the waiting host state
 \* value, which is 1 in the game's host state enumeration, the running
 \* value being 0.
 IsActionDropped ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "action_dropped"
-    /\ Line.tick = hostTick
-    /\ Line.slotLength = Len(inProgress)
+    /\ AtEvent("action_dropped")
     /\ Line.hostState = 1
-    /\ Submit(Line.player, nextId, "Normal")
-    /\ nextId' = nextId + 1
-    /\ ln' = ln + 1
+    /\ SubmitLine
 
 \* The host changes state: the running value 0 runs the design spec's
 \* host start action, the waiting value 1 runs its host stop action.
 IsHostStateChanged ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "host_state_changed"
+    /\ AtEvent("host_state_changed")
     /\ Line.tick = hostTick
     /\ \/ /\ Line.hostState = 0
           /\ HostStart
@@ -160,8 +164,7 @@ IsHostStateChanged ==
 \* in-progress slot, and the design spec's host tick step does the seal
 \* and the tick advance together.
 IsTimeslotSealed ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "timeslot_sealed"
+    /\ AtEvent("timeslot_sealed")
     /\ Line.tick = hostTick
     /\ Line.count = Len(inProgress)
     /\ ActionsMatch(inProgress, Line.actions)
@@ -173,8 +176,7 @@ IsTimeslotSealed ==
 \* unacknowledged queue for that player, and the design spec's delivery
 \* action buffers it on that player's client.
 IsTimeslotsDelivered ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "timeslots_delivered"
+    /\ AtEvent("timeslots_delivered")
     /\ Line.tick = hostTick
     /\ Line.batch = sendQueue[Line.player]
     /\ DeliverSlots(Line.player)
@@ -187,8 +189,7 @@ IsTimeslotsDelivered ==
 \* received batch, that every still-relevant tick of it is buffered, and
 \* that the line's tick is the client's own current tick.
 IsTimeslotsReceived ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "timeslots_received"
+    /\ AtEvent("timeslots_received")
     /\ Line.player = TraceClient
     /\ Line.tick = clientTick[TraceClient]
     /\ Line.batch = lastReceived[TraceClient]
@@ -201,8 +202,7 @@ IsTimeslotsReceived ==
 \* client's last received batch, which is the list its ping carries, and
 \* the design spec's ack action erases those ticks from its queue.
 IsTimeslotsAcked ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "timeslots_acked"
+    /\ AtEvent("timeslots_acked")
     /\ Line.tick = hostTick
     /\ Line.batch = lastReceived[Line.player]
     /\ ClientAck(Line.player)
@@ -214,8 +214,7 @@ IsTimeslotsAcked ==
 \* three must match the sealed slot and the design spec's client tick
 \* step, which this line runs.
 IsTickExecuted ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "tick_executed"
+    /\ AtEvent("tick_executed")
     /\ Line.tick = clientTick[TraceClient]
     /\ IsTurnTick(Line.tick)
     /\ Line.count = Len(sealed[Line.tick])
@@ -230,8 +229,7 @@ IsTickExecuted ==
 \* this step changes no spec state and only asserts the line names the
 \* tick just executed.
 IsChecksumSent ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "checksum_sent"
+    /\ AtEvent("checksum_sent")
     /\ clientTick[TraceClient] >= 1
     /\ Line.tick = clientTick[TraceClient] - 1
     /\ UNCHANGED <<lockstepVars, nextId>>
