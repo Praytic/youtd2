@@ -128,6 +128,7 @@ TraceInit ==
 \* append, and its tick is the host tick at receipt.
 IsActionAppended ==
     /\ AtEvent("action_appended")
+    /\ hostRunning
     /\ Line.slotLength = Len(inProgress) + 1
     /\ SubmitLine
 
