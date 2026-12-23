@@ -131,3 +131,13 @@ jobs:
           POLICY: ${{ needs.policy.result }}
           TLC: ${{ needs.tlc.result }}
         run: test "$POLICY" = success && test "$TLC" = success
+
+  nightly:
+    needs: verification
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && vars.YOUTD2_NIGHTLY_RELEASES == 'true'
+    permissions:
+      actions: read
+      contents: write
+    uses: ./.github/workflows/github-actions-youtd.yml
+    secrets:
+      RCLONE_GDRIVE_CONF: ${{ secrets.RCLONE_GDRIVE_CONF }}

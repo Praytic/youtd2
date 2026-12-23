@@ -1,203 +1,110 @@
-name: build-and-publish
+name: Publish verified nightly
 
-# NOTE: disabled this export job because it doesn't work
-# with webrtc lib. Webrtc lib files need to be included
-# together with the game but this job for some reason fails
-# to do it. It only adds executable and .pck file to the
-# zip.
+on:
+  workflow_call:
+    secrets:
+      RCLONE_GDRIVE_CONF:
+        required: true
 
-# on:
-#   push:
-#     # Sequence of patterns matched against refs/heads
-#     # branches:
-#     #   - workflow*
-#     # Sequence of patterns matched against refs/tags
-#     tags:
-#       - v*
+permissions:
+  contents: read
+
+concurrency:
+  group: youtd2-nightly-release
+  cancel-in-progress: false
 
 jobs:
-  setup:
+  package:
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && vars.YOUTD2_NIGHTLY_RELEASES == 'true'
     runs-on: ubuntu-latest
-    name: cache repo with assets
-    steps:
-    - uses: actions/checkout@v3
-
-    - name: list assets in gdrive
-      uses: wei/rclone@v1
-      with:
-        args: lsf -R --filter-from rclone-filter "assets" | sort > .assets-list
-      env:
-        RCLONE_CONF: ${{ secrets.RCLONE_GDRIVE_CONF }}
-
-    - name: restore cache
-      uses: actions/cache@v3
-      with:
-        path: assets
-        key: assets-${{ hashFiles('.assets-list') }}
-
-    - name: sync assets from gdrive via rclone
-      uses: wei/rclone@v1
-      with:
-        args: sync -P --filter-from rclone-filter "gdrive:assets" "assets"
-      env:
-        RCLONE_CONF: ${{ secrets.RCLONE_GDRIVE_CONF }}
-
-    - name: upload repo with assets
-      id: upload_repo_with_assets
-      uses: actions/upload-artifact@v3
-      with:
-        path: |
-          ./*
-          !.git/
-        name: repo-with-assets
-
-    - name: generate version for the build
-      id: version_generation
-      run: |
-        latest_tag=$(git ls-remote --tags --sort=-v:refname origin | grep -v 'vrefs/heads/main' | grep -o 'refs/tags/[^^{]*' | sed 's/refs\/tags\///' | head -n 1)
-        short_hash=$(git rev-parse --short HEAD)
-        version=${latest_tag:1}
-        echo "tag_version=${latest_tag}-${short_hash}" | tee -a $GITHUB_OUTPUT
-        echo "version=${version}" | tee -a $GITHUB_OUTPUT
-        echo "commit_ref=$GITHUB_REF_NAME" | tee -a $GITHUB_OUTPUT
-
+    timeout-minutes: 45
     outputs:
-      tag_version: ${{ steps.version_generation.outputs.tag_version }}
-      version: ${{ steps.version_generation.outputs.version }}
-      commit_ref: ${{ steps.version_generation.outputs.commit_ref }}
-
-  export_game:
-    runs-on: ubuntu-latest
-    needs: setup
-    name: export game
+      tag: ${{ steps.candidate.outputs.tag }}
     steps:
-    - name: download repo with assets
-      uses: actions/download-artifact@v3
-      with:
-        path: ./
-        name: repo-with-assets
-
-    - name: release requested check
-      run: |
-        if [[ ${{ needs.setup.outputs.commit_ref }} =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] ; then
-            echo "NEED=true" >> "$GITHUB_ENV"
-            echo 'true'
-        else
-            echo "NEED=false" >> "$GITHUB_ENV"
-            echo 'false'
-        fi
-
-    - name: update project.godot with new version
-      run: |
-        project_godot_file="${{ github.workspace }}/project.godot"
-        sed -i 's/\(config\/version="\).*\("\)/\1'"${{ needs.setup.outputs.tag_version }}"'\2/' "${project_godot_file}"
-        echo "New project.godot contents:"
-        cat "${project_godot_file}"
-
-    - name: update release version for Sentry lib
-      run: |
-        sed -i "s/youtd2@[0-9]\+\.[0-9]\+\.[0-9]\+/youtd2@${{ needs.setup.outputs.version }}/g" "${{ github.workspace }}/build/web/full-size.html"
-
-    - name: create .godot dirs
-      run: |
-        mkdir -p .godot/{editor,imported}
-
-    - name: export game
-      id: export
-      uses: firebelley/godot-export@v5.2.0
-      with:
-        godot_executable_download_url: https://github.com/godotengine/godot-builds/releases/download/4.1.3-stable/Godot_v4.1.3-stable_linux.x86_64.zip
-        godot_export_templates_download_url: https://github.com/godotengine/godot-builds/releases/download/4.1.3-stable/Godot_v4.1.3-stable_export_templates.tpz
-        relative_project_path: ./
-        export_debug: false
-        archive_output: true
-        cache: true
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-    - name: repack web artifact
-      run: |
-        zip -uj ${{ steps.export.outputs.archive_directory }}/web.zip ${{ github.workspace }}/build/web/*
-        cp ${{ github.workspace }}/build/web/* ${{ steps.export.outputs.build_directory }}/web/
-
-    - uses: actions/upload-artifact@v3
-      with:
-        name: youtd-${{ needs.setup.outputs.tag_version }}
-        path: ${{ steps.export.outputs.archive_directory }}/*.zip
-        if-no-files-found: error
-
-    outputs:
-      tag_version: ${{ needs.setup.outputs.tag_version }}
-      commit_ref: ${{ needs.setup.outputs.commit_ref }}
-      release_flag: ${{ env.NEED }}
-
-  upload_artifacts:
-    needs: export_game
-    strategy:
-      matrix:
-        platform: [windows, macos, web, linux]
-    runs-on: ubuntu-latest
-    steps:
-    - name: download exported files
-      uses: actions/download-artifact@v3
-      with:
-        name: youtd-${{ needs.export_game.outputs.tag_version }}
-        path: exported_files
-
-    - name: rename artifacts
-      id: rename_artifacts
-      run: |
-        VERSION_TAG="${{ needs.export_game.outputs.tag_version }}"
-        mv "exported_files/${{ matrix.platform }}.zip" "exported_files/${{ matrix.platform }}-$VERSION_TAG.zip"
-        echo "${{ matrix.platform }}=exported_files/$platform-$VERSION_TAG.zip" >> $GITHUB_OUTPUT
-
-    - name: upload artifacts
-      id: upload_artifacts
-      uses: actions/upload-artifact@v3
-      with:
-        name: ${{ matrix.platform }}-${{ needs.export_game.outputs.tag_version }}
-        path: exported_files/${{ matrix.platform }}-${{ needs.export_game.outputs.tag_version }}.zip
-
-    outputs:
-      macos_artifact: ${{ steps.rename_artifacts.outputs.macos_artifact }}
-      linux_artifact: ${{ steps.rename_artifacts.outputs.linux_artifact }}
-      web_artifact: ${{ steps.rename_artifacts.outputs.web_artifact }}
-      windows_artifact: ${{ steps.rename_artifacts.outputs.windows_artifact }}
-
-  create_release:
-    name: create release
-    needs: [upload_artifacts, export_game]
-    if: needs.export_game.outputs.release_flag == 'true'
-    runs-on: ubuntu-latest
-    steps:
-      - name: show props
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fetch client assets
+        env:
+          RCLONE_CONF: ${{ secrets.RCLONE_GDRIVE_CONF }}
         run: |
-          echo "Commit ref: $GITHUB_REF_NAME"
-          echo "Release tag: ${{ needs.export_game.outputs.commit_ref }}"
-
-      - name: download artifacts
-        uses: actions/download-artifact@v3
+          test -n "$RCLONE_CONF"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq rclone
+          cfg=$(mktemp)
+          trap 'rm -f "$cfg"' EXIT
+          printf '%s' "$RCLONE_CONF" > "$cfg"
+          rclone --config "$cfg" copy gdrive:assets assets --filter-from rclone-filter
+      - name: Identify changed inputs
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          digest=$(find assets -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          tag="nightly-${GITHUB_SHA}-${digest}"
+          if gh release view "$tag" --json isDraft --jq '.isDraft' | grep -qx false; then
+            echo "Already published $tag"
+          else
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+        shell: bash
+      - name: Export and check all platforms
+        if: steps.candidate.outputs.tag
+        run: |
+          sed -i "s/^config\/version=.*/config\/version=\"nightly-${GITHUB_SHA:0:12}\"/" project.godot
+          bash tools/verification/setup_godot.sh --export
+          python3 tools/verification/package_game.py --godot "$RUNNER_TEMP/godot" --output "$RUNNER_TEMP/dist"
+          cd "$RUNNER_TEMP/dist"
+          sha256sum linux.zip macos.zip web.zip windows.zip > SHA256SUMS
+      - name: Stage only validated archives
+        if: steps.candidate.outputs.tag
+        uses: actions/upload-artifact@v4
         with:
-          path: .
+          name: packages-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/dist/*.zip
+            ${{ runner.temp }}/dist/SHA256SUMS
+          if-no-files-found: error
+          retention-days: 3
+          overwrite: true
 
-      - name: display structure of downloaded files
-        run: ls -R
-        working-directory: .
-
-      - name: release client
-        uses: ncipollo/release-action@v1.11.2
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-          tag: ${{ needs.export_game.outputs.commit_ref }}
-          generateReleaseNotes: true
-          artifacts: ./**/*.zip
-
-  clean_up_artifacts:
-    needs: [create_release, export_game]
+  publish:
+    needs: package
+    if: needs.package.outputs.tag != ''
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
     steps:
-      - uses: geekyeggo/delete-artifact@v2
+      - uses: actions/download-artifact@v4
         with:
-          name: |
-            youtd-${{ needs.export_game.outputs.tag_version }}
-            repo-with-assets
+          name: packages-${{ github.sha }}
+          path: dist
+      - name: Publish the validated commit once
+        working-directory: dist
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.package.outputs.tag }}
+        shell: bash
+        run: |
+          [[ "$TAG" =~ ^nightly-${GITHUB_SHA}-[0-9a-f]{64}$ ]]
+          sha256sum --check SHA256SUMS
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          if gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -qx false; then
+            exit 0
+          fi
+          # A preexisting tag must never redirect this release to another revision.
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" > "$RUNNER_TEMP/tag.json" 2>/dev/null; then
+            test "$(jq -r .object.sha "$RUNNER_TEMP/tag.json")" = "$GITHUB_SHA"
+          fi
+          if ! gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -qx true; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --draft --prerelease \
+              --title "YouTD2 nightly ${GITHUB_SHA:0:12}" \
+              --notes "Bounded TLC checks and isolated lockstep replay passed. Evidence: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+          fi
+          test "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
+          gh release upload "$TAG" linux.zip macos.zip web.zip windows.zip SHA256SUMS --clobber
+          gh release edit "$TAG" --draft=false --prerelease --latest=false

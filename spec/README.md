@@ -59,6 +59,12 @@ The headless scenario builds an isolated Godot project with the production bus, 
 
 The other five families still use example traces. Real matches, multiple processes, action payloads and checksum values need more coverage.
 
+### Nightly release
+
+Publishing stays off until the repository variable `YOUTD2_NIGHTLY_RELEASES` is `true`. Review the runtime scope before enabling it. The secret `RCLONE_GDRIVE_CONF` must contain a plain rclone configuration for `gdrive:assets`. Only use assets and client configuration approved for distribution. The build fetches the pinned engine, templates and WebRTC extension.
+
+After verification, the scheduled run identifies a candidate by its main commit and asset digest. An existing public release for that candidate skips export. The package job checks the Windows, Linux, macOS and web archives. The publish job checks their hashes and the current main revision before publishing a nightly prerelease. An interrupted draft can be retried.
+
 ## Running TLC
 
 TLC needs a Java runtime and tla2tools.jar from the TLA+ tools release:
