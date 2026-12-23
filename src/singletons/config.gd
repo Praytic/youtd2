@@ -138,6 +138,10 @@ func run_test_item_drop_chances() -> bool:
 	return ProjectSettings.get_setting("application/config/run_test_item_drop_chances") as bool
 
 
+func run_test_item_stash_scroll() -> bool:
+	return ProjectSettings.get_setting("application/config/run_test_item_stash_scroll") as bool
+
+
 func unlimited_portal_lives() -> bool:
 	return ProjectSettings.get_setting("application/config/unlimited_portal_lives") as bool
 

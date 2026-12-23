@@ -170,6 +170,9 @@ func _ready():
 	if Config.run_test_item_drop_chances():
 		TestItemDropChances.run()
 
+	if Config.run_test_item_stash_scroll():
+		TestItemStashScroll.run(_hud, local_player)
+
 
 func _unhandled_input(event: InputEvent):
 	var enter_pressed: bool = event.is_action_released("ui_text_newline")
