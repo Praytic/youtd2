@@ -59,6 +59,22 @@
 (*      _update_state is skipped. An unpause in a slot resumes the         *)
 (*      update in that same tick. Modeled via Pause/Unpause action kinds   *)
 (*      and the `updates` counter.                                         *)
+(* The end of the match is a second reason to skip _update_state   *)
+(*      (GameClient._game_is_stopped_by_game_over). Slot actions still     *)
+(*      execute and the tick still advances, exactly as for a pause.       *)
+(*      Updates stop once every team has finished: at once if no team      *)
+(*      has lives left, otherwise after TICKS_BEFORE_STOP_AFTER_WIN more   *)
+(*      updates, which are left for the fireworks. The client counts       *)
+(*      those updates itself, and the count does not advance while         *)
+(*      paused. A team which won can still lose its lives during them,     *)
+(*      because a win does not remove creeps, and that stops the updates   *)
+(*      early. Team outcomes are part of the simulation state, so they     *)
+(*      are abstracted as `ending`: the update after which each team       *)
+(*      finishes and the update after which it has no lives. A win in      *)
+(*      neverending mode does not finish the team, so such a match only    *)
+(*      has endings where both are the same update. The ending depends     *)
+(*      only on the update count here; that an action may change it is     *)
+(*      abstracted away, because all clients apply the same actions.       *)
 (* Desync checksums are sent every 90 ticks (30 * turn length), *)
 (*      computed after executing that tick's slot but before               *)
 (*      _update_state. Detection only; not modeled as state. See README    *)
@@ -84,11 +100,16 @@ CONSTANTS
     Clients,       \* set of client/player identifiers (host is also a client)
     TurnLength,    \* 3 multiplayer, 1 singleplayer
     MaxTick,       \* bound for TLC: last tick modeled
-    MaxActionId    \* bound for TLC: action ids are 1..MaxActionId
+    MaxActionId,   \* bound for TLC: action ids are 1..MaxActionId
+    Teams,         \* set of team identifiers
+    WinGraceTicks, \* TICKS_BEFORE_STOP_AFTER_WIN, scaled down from 180
+    MatchEndings   \* endings to check: NoEnding or AllEndings, see below
 
 ASSUME TurnLength >= 1
 ASSUME MaxTick >= 0
 ASSUME Clients # {}
+ASSUME Teams # {}
+ASSUME WinGraceTicks >= 0
 
 \* An action as the host sees it after stamping. `kind` abstracts
 \* Action.Type; only Pause/Unpause have lockstep-visible effects,
@@ -99,6 +120,16 @@ Actions == [id: 1..MaxActionId, player: Clients, kind: ActionKinds]
 
 IsTurnTick(t) == t % TurnLength = 0
 TurnTicks == {t \in 0..MaxTick : IsTurnTick(t)}
+
+\* How the match ends for one team, in completed simulation updates:
+\* finish is the update which finishes the team, noLives is the update
+\* which takes its last lives. Equal for a loss; noLives comes later for
+\* a team which wins and then leaks, and is Never for a clean win.
+Never == MaxTick + 2
+TeamEndings == {e \in [finish: 1..Never, noLives: 1..Never] :
+                    e.finish <= e.noLives}
+AllEndings == [Teams -> TeamEndings]
+NoEnding == {[t \in Teams |-> [finish |-> Never, noLives |-> Never]]}
 
 VARIABLES
     hostRunning,   \* BOOLEAN: host state RUNNING vs WAITING
@@ -112,13 +143,18 @@ VARIABLES
     lastReceived,  \* lastReceived[c]: keys of last batch received
     applied,       \* applied[c]: sequence of actions c has executed
     paused,        \* paused[c]: _paused_by_host
-    updates,       \* updates[c]: count of _update_state calls
+    updates,       \* updates[c]: count of simulation updates which ran
+    ending,        \* ending[t]: how the match ends for team t, fixed
+    ticksAfterWin, \* ticksAfterWin[c]: _ticks_after_game_over
     submitted,     \* set of action ids ever submitted (bound bookkeeping)
     dropped        \* set of action ids dropped while host waiting
 
 vars == <<hostRunning, hostTick, inProgress, sealedTicks, sealed,
           sendQueue, clientTick, buffered, lastReceived, applied,
-          paused, updates, submitted, dropped>>
+          paused, updates, ending, ticksAfterWin, submitted, dropped>>
+
+\* Match end state, changed only by client ticks.
+matchEndVars == <<ending, ticksAfterWin>>
 
 \* Message transit is abstracted away: a slot batch is a snapshot of
 \* sendQueue[c] and an ack is a snapshot of lastReceived[c], so modeling
@@ -136,6 +172,16 @@ PauseAfter(seq, init) ==
                     CASE Head(seq).kind = "Pause"   -> TRUE
                       [] Head(seq).kind = "Unpause" -> FALSE
                       [] OTHER                      -> init)
+
+\* Team state after n simulation updates.
+AllTeamsFinished(n) == \A t \in Teams : ending[t].finish <= n
+AnyTeamHasLives(n) == \E t \in Teams : n < ending[t].noLives
+
+\* _game_is_stopped_by_game_over after n updates, with the counter
+\* already advanced for this tick.
+StoppedByGameOver(n, ticks) ==
+    /\ AllTeamsFinished(n)
+    /\ AnyTeamHasLives(n) => ticks > WinGraceTicks
 
 \* Concatenation of sealed slots for turn ticks < n, in tick order.
 \* This is the one true action sequence every client must reproduce.
@@ -165,6 +211,8 @@ Init ==
     /\ applied = [c \in Clients |-> <<>>]
     /\ paused = [c \in Clients |-> FALSE]
     /\ updates = [c \in Clients |-> 0]
+    /\ ending \in MatchEndings
+    /\ ticksAfterWin = [c \in Clients |-> 0]
     /\ submitted = {}
     /\ dropped = {}
 
@@ -182,7 +230,8 @@ Submit(c, id, kind) ==
             /\ UNCHANGED inProgress
     /\ UNCHANGED <<hostRunning, hostTick, sealedTicks, sealed, sendQueue,
                    clientTick, buffered, lastReceived, applied, paused,
-                   updates>>
+                   updates,
+                   matchEndVars>>
 
 \* Host state transition: nothing else changes.
 SetHostRunning(running) ==
@@ -190,7 +239,8 @@ SetHostRunning(running) ==
     /\ hostRunning' = running
     /\ UNCHANGED <<hostTick, inProgress, sealedTicks, sealed, sendQueue,
                    clientTick, buffered, lastReceived, applied, paused,
-                   updates, submitted, dropped>>
+                   updates, submitted, dropped,
+                   matchEndVars>>
 
 \* Alive-check timer finds nobody lagging.
 HostStart == SetHostRunning(TRUE)
@@ -212,7 +262,8 @@ HostTick ==
        ELSE UNCHANGED <<sealedTicks, sealed, inProgress, sendQueue>>
     /\ hostTick' = hostTick + 1
     /\ UNCHANGED <<hostRunning, clientTick, buffered, lastReceived,
-                   applied, paused, updates, submitted, dropped>>
+                   applied, paused, updates, submitted, dropped,
+                   matchEndVars>>
 
 \* Client receives a batch: the host (re)sends the whole unacked queue
 \* Old ticks are skipped, future slots buffered (overwrite),
@@ -231,7 +282,8 @@ DeliverSlots(c) ==
     /\ lastReceived' = [lastReceived EXCEPT ![c] = sendQueue[c]]
     /\ UNCHANGED <<hostRunning, hostTick, inProgress, sealedTicks, sealed,
                    sendQueue, clientTick, applied, paused, updates,
-                   submitted, dropped>>
+                   submitted, dropped,
+                   matchEndVars>>
 
 \* Periodic ping ack reaches the host, which erases the acked ticks
 \* from that player's queue. receive_ping has no host-state guard,
@@ -242,7 +294,8 @@ ClientAck(c) ==
                          ![c] = sendQueue[c] \ lastReceived[c]]
     /\ UNCHANGED <<hostRunning, hostTick, inProgress, sealedTicks, sealed,
                    clientTick, buffered, lastReceived, applied, paused,
-                   updates, submitted, dropped>>
+                   updates, submitted, dropped,
+                   matchEndVars>>
 
 \* One client tick. Turn ticks require and consume the buffered slot,
 \* executing its actions in order before the simulation update;
@@ -254,6 +307,14 @@ ClientTick(c) ==
            newPaused == IF isTurn
                         THEN PauseAfter(sealed[t], paused[c])
                         ELSE paused[c]
+           countsWinTicks == /\ ~newPaused
+                             /\ AllTeamsFinished(updates[c])
+                             /\ AnyTeamHasLives(updates[c])
+           newWinTicks == IF countsWinTicks
+                          THEN ticksAfterWin[c] + 1
+                          ELSE ticksAfterWin[c]
+           skipsUpdate == \/ newPaused
+                          \/ StoppedByGameOver(updates[c], newWinTicks)
        IN  /\ isTurn => t \in buffered[c]
            /\ buffered' = [buffered EXCEPT
                                ![c] = IF isTurn
@@ -265,12 +326,13 @@ ClientTick(c) ==
                                      ELSE applied[c]]
            /\ paused' = [paused EXCEPT ![c] = newPaused]
            /\ updates' = [updates EXCEPT
-                              ![c] = IF newPaused
+                              ![c] = IF skipsUpdate
                                      THEN updates[c]
                                      ELSE updates[c] + 1]
+           /\ ticksAfterWin' = [ticksAfterWin EXCEPT ![c] = newWinTicks]
            /\ clientTick' = [clientTick EXCEPT ![c] = t + 1]
     /\ UNCHANGED <<hostRunning, hostTick, inProgress, sealedTicks, sealed,
-                   sendQueue, lastReceived, submitted, dropped>>
+                   sendQueue, lastReceived, submitted, dropped, ending>>
 
 Next ==
     \/ \E c \in Clients, id \in 1..MaxActionId, k \in ActionKinds :
@@ -285,7 +347,9 @@ Next ==
 Spec == Init /\ [][Next]_vars
 
 \* Clients are interchangeable; TLC can quotient by this symmetry.
+\* So are teams, when several of them are checked.
 ClientSymmetry == Permutations(Clients)
+ClientAndTeamSymmetry == ClientSymmetry \cup Permutations(Teams)
 
 (***************************************************************************)
 (* Safety: desync freedom. Clients at the same tick have executed the     *)
@@ -301,6 +365,7 @@ DesyncInv ==
                /\ applied[a] = applied[b]
                /\ updates[a] = updates[b]
                /\ paused[a] = paused[b]
+               /\ ticksAfterWin[a] = ticksAfterWin[b]
 
 \* Each client's applied sequence is precisely the sealed slots for the
 \* turn ticks it has passed: in tick order, nothing skipped, nothing
@@ -352,6 +417,21 @@ PauseDeterminismInv ==
     \A c \in Clients :
         paused[c] = PauseAfter(applied[c], FALSE)
 
+\* The last simulation update of the match: the updates left after a
+\* win, cut short if the last lives are lost during them. For a loss
+\* both bounds are the update which finished the last team.
+MaxOf(set) == CHOOSE n \in set : \A m \in set : m <= n
+LastUpdate ==
+    LET finish == MaxOf({ending[t].finish : t \in Teams})
+        noLives == MaxOf({ending[t].noLives : t \in Teams})
+    IN  IF finish + WinGraceTicks < noLives
+        THEN finish + WinGraceTicks
+        ELSE noLives
+
+\* Nothing is simulated after the match is over.
+GameOverStopsUpdatesInv ==
+    \A c \in Clients : updates[c] <= LastUpdate
+
 \* Bounded sequence check: `seq \in Seq(Actions)` makes TLC enumerate
 \* an infinite set, so check elements directly instead.
 IsActionSeq(seq) ==
@@ -373,6 +453,8 @@ TypeOK ==
     /\ \A c \in Clients : IsActionSeq(applied[c])
     /\ paused \in [Clients -> BOOLEAN]
     /\ updates \in [Clients -> 0..(MaxTick + 1)]
+    /\ ending \in [Teams -> TeamEndings]
+    /\ ticksAfterWin \in [Clients -> 0..(MaxTick + 1)]
     /\ submitted \subseteq 1..MaxActionId
     /\ dropped \subseteq submitted
 
@@ -387,5 +469,15 @@ TickMonotonicProp ==
 
 SealedImmutableProp ==
     [][\A t \in sealedTicks : sealed[t] = sealed'[t]]_vars
+
+\* Every unpaused client tick runs a simulation update until the match
+\* is over: no team is stopped while another one still plays, and the
+\* updates after a win are not lost.
+UpdatesRunUntilGameOverProp ==
+    [][\A c \in Clients :
+          (/\ clientTick'[c] # clientTick[c]
+           /\ ~paused'[c]
+           /\ updates[c] < LastUpdate)
+              => updates'[c] = updates[c] + 1]_vars
 
 =============================================================================

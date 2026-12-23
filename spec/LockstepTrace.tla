@@ -60,6 +60,16 @@
 (* step that checks it names the tick just executed. The checksum value    *)
 (* itself is not spec state and is not checked here.                       *)
 (*                                                                         *)
+(* The end of the match is one line. The client logs the first tick whose  *)
+(* simulation update is skipped because the game is over, after that       *)
+(* tick's executed and checksum lines if it has them. It is an asserting   *)
+(* stutter step after the ClientTick which was stopped, and the traced     *)
+(* client can not tick again before the line is consumed, so a missing, an *)
+(* early or a late line fails. The outcome of each team is not derived     *)
+(* here: the Waves trace validates the win and loss lines, and             *)
+(* preprocessing gives this module the number of updates after which each  *)
+(* team finished and ran out of lives, as the constant MatchEndings.       *)
+(*                                                                         *)
 (* Host and client ticks between turn ticks are not logged at all, and     *)
 (* no other client's steps are logged in this process's file. Silent       *)
 (* steps cover exactly those: host ticks on non-turn ticks, free-run       *)
@@ -94,11 +104,12 @@ VARIABLES
 
 traceVars == <<hostRunning, hostTick, inProgress, sealedTicks, sealed,
                sendQueue, clientTick, buffered, lastReceived, applied,
-               paused, updates, submitted, dropped, ln, nextId>>
+               paused, updates, ending, ticksAfterWin, submitted, dropped,
+               ln, nextId>>
 
 lockstepVars == <<hostRunning, hostTick, inProgress, sealedTicks, sealed,
                   sendQueue, clientTick, buffered, lastReceived, applied,
-                  paused, updates, submitted, dropped>>
+                  paused, updates, ending, ticksAfterWin, submitted, dropped>>
 
 \* The line the next trace step must consume.
 Line == Trace[ln + 1]
@@ -125,6 +136,12 @@ SubmitLine ==
 ActionsMatch(specSeq, lineSeq) ==
     /\ Len(specSeq) = Len(lineSeq)
     /\ \A i \in 1..Len(specSeq) : specSeq[i].player = lineSeq[i].player
+
+\* The traced client's last tick was stopped by game over, and whether
+\* the log line for that is already consumed.
+StopIsDue ==
+    StoppedByGameOver(updates[TraceClient], ticksAfterWin[TraceClient])
+StopIsLogged == \E i \in 1..ln : Trace[i].event = "simulation_stopped"
 
 TraceInit ==
     /\ Init
@@ -220,6 +237,7 @@ IsTickExecuted ==
     /\ Line.count = Len(sealed[Line.tick])
     /\ ActionsMatch(sealed[Line.tick], Line.actions)
     /\ Line.paused = PauseAfter(sealed[Line.tick], paused[TraceClient])
+    /\ StopIsDue => StopIsLogged
     /\ ClientTick(TraceClient)
     /\ UNCHANGED nextId
     /\ ln' = ln + 1
@@ -232,6 +250,21 @@ IsChecksumSent ==
     /\ AtEvent("checksum_sent")
     /\ clientTick[TraceClient] >= 1
     /\ Line.tick = clientTick[TraceClient] - 1
+    /\ UNCHANGED <<lockstepVars, nextId>>
+    /\ ln' = ln + 1
+
+\* The traced client skipped a simulation update because the game is
+\* over. The line comes once, for the first such tick. The design spec's
+\* client tick already ran, so this step changes no spec state and only
+\* asserts that the tick was stopped and how many updates a win got.
+IsSimulationStopped ==
+    /\ AtEvent("simulation_stopped")
+    /\ StopIsDue
+    /\ ~StopIsLogged
+    /\ Line.tick = clientTick[TraceClient] - 1
+    /\ Line.count = IF AnyTeamHasLives(updates[TraceClient])
+                    THEN WinGraceTicks
+                    ELSE ticksAfterWin[TraceClient]
     /\ UNCHANGED <<lockstepVars, nextId>>
     /\ ln' = ln + 1
 
@@ -259,7 +292,7 @@ NextClientBound(i) ==
     THEN MaxTick + 1
     ELSE IF Trace[i].event \in {"tick_executed", "timeslots_received"}
          THEN Trace[i].tick
-         ELSE IF Trace[i].event = "checksum_sent"
+         ELSE IF Trace[i].event \in {"checksum_sent", "simulation_stopped"}
               THEN Trace[i].tick + 1
               ELSE NextClientBound(i + 1)
 
@@ -283,6 +316,7 @@ SilentClientTick ==
            /\ ClientTick(c)
            /\ (c # TraceClient \/ ~IsTurnTick(clientTick[c]))
            /\ (c # TraceClient \/ clientTick[c] < NextClientBound(ln + 1))
+           /\ (c # TraceClient \/ (StopIsDue => StopIsLogged))
     /\ UNCHANGED <<ln, nextId>>
 
 SilentDeliver ==
@@ -316,6 +350,7 @@ TraceNext ==
     \/ IsTimeslotsAcked
     \/ IsTickExecuted
     \/ IsChecksumSent
+    \/ IsSimulationStopped
     \/ SilentHostTick
     \/ SilentClientTick
     \/ SilentDeliver
@@ -360,5 +395,35 @@ SwappedTrace ==
         [SampleTrace[7] EXCEPT !.actions =
             <<[player |-> OtherClient, type |-> 2],
               [player |-> TraceClient, type |-> 5]>>]]
+
+(***************************************************************************)
+(* Traces of a finished match. The only team wins with the update of tick  *)
+(* 0, one more update is left for the fireworks at tick 1 (WinGraceTicks   *)
+(* is 1 in these configs), and tick 2 is the first one without an update.  *)
+(* The turn tick 3 still executes its slot. LateStopTrace is the same log  *)
+(* with the stop one tick later than the design spec allows, so its config *)
+(* must fail.                                                              *)
+(***************************************************************************)
+WinAtFirstUpdate == {[t \in Teams |-> [finish |-> 1, noLives |-> Never]]}
+
+LineDefaults ==
+    [event |-> "", tick |-> 0, player |-> TraceClient, actionType |-> 0,
+     slotLength |-> 0, hostState |-> 0, count |-> 0, actions |-> <<>>,
+     batch |-> {}, paused |-> FALSE]
+
+GameOverTrace ==
+    << [LineDefaults EXCEPT !.event = "host_state_changed"],
+       [LineDefaults EXCEPT !.event = "timeslot_sealed"],
+       [LineDefaults EXCEPT !.event = "timeslots_delivered", !.tick = 1, !.batch = {0}],
+       [LineDefaults EXCEPT !.event = "timeslots_received", !.batch = {0}],
+       [LineDefaults EXCEPT !.event = "tick_executed"],
+       [LineDefaults EXCEPT !.event = "checksum_sent"],
+       [LineDefaults EXCEPT !.event = "simulation_stopped", !.tick = 2, !.count = 1],
+       [LineDefaults EXCEPT !.event = "timeslot_sealed", !.tick = 3],
+       [LineDefaults EXCEPT !.event = "timeslots_delivered", !.tick = 4, !.batch = {0, 3}],
+       [LineDefaults EXCEPT !.event = "timeslots_received", !.tick = 3, !.batch = {0, 3}],
+       [LineDefaults EXCEPT !.event = "tick_executed", !.tick = 3] >>
+
+LateStopTrace == [GameOverTrace EXCEPT ![7].tick = 3]
 
 =============================================================================
