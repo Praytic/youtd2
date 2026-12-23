@@ -1,0 +1,18 @@
+extends Node
+
+func _ready():
+	var host = preload("res://host.gd").new()
+	var client = preload("res://client.gd").new()
+	add_child(host)
+	add_child(client)
+	host._game_client = client
+	client._game_host = host
+	host.scenario()
+	if client.executed != [5, 2] or host._current_tick != 1 or client._current_tick != 1:
+		get_tree().quit(1)
+		return
+	if not host._player_timeslot_send_queue[1].is_empty():
+		get_tree().quit(1)
+		return
+	print("LOCKSTEP_SCENARIO_COMPLETE")
+	get_tree().quit()

@@ -1,0 +1,133 @@
+name: Verify
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  policy:
+    name: Verification policy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Godot and TLC
+        run: |
+          bash tools/verification/setup_godot.sh
+          curl -fsSL --retry 3 https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar -o "$RUNNER_TEMP/tla2tools.jar"
+          echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $RUNNER_TEMP/tla2tools.jar" | sha256sum -c -
+      - name: Test verification tools
+        env:
+          TLA2TOOLS_JAR: ${{ runner.temp }}/tla2tools.jar
+        run: python3 -m unittest discover -s tools/verification -p 'test_*.py'
+      - name: Record and replay a fresh lockstep turn
+        run: |
+          mkdir -p "$RUNNER_TEMP/replay"
+          python3 tools/verification/record_lockstep.py "$RUNNER_TEMP/replay/sim_trace.log" --godot "$RUNNER_TEMP/godot"
+          python3 tools/verification/lockstep_replay.py "$RUNNER_TEMP/replay/sim_trace.log" --jar "$RUNNER_TEMP/tla2tools.jar" 2>&1 | tee "$RUNNER_TEMP/replay/tlc.log"
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lockstep-${{ github.sha }}
+          path: ${{ runner.temp }}/replay/
+          overwrite: true
+      - name: Validate the production script inventory
+        if: github.event_name != 'pull_request'
+        run: python3 tools/verification/coverage_check.py
+      - name: Verify coverage for PR changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 tools/verification/coverage_check.py --base "$BASE_SHA"
+
+  tlc:
+    name: TLC (${{ matrix.family }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        family: [Consistency, Economy, Lockstep, Session, Towers, Waves]
+    env:
+      FAMILY: ${{ matrix.family }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install TLC
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar \
+            --output "$RUNNER_TEMP/tla2tools.jar"
+          echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $RUNNER_TEMP/tla2tools.jar" | sha256sum --check
+      - name: Restore results from a successful main push
+        if: github.event_name != 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          run_id=$(gh api "repos/$GH_REPO/actions/workflows/verify.yml/runs" \
+            -X GET -f branch=main -f event=push -f status=success -f per_page=1 \
+            --jq '.workflow_runs[0].id // empty') || run_id=
+          if [[ -n "$run_id" ]]; then
+            gh run download "$run_id" --name "tlc-results-$FAMILY" \
+              --dir "$RUNNER_TEMP/tlc-cache" || echo "No available result manifest for $FAMILY"
+          fi
+      - name: Check the design and trace models
+        run: |
+          timeout=420
+          if [[ "$FAMILY" == Towers ]]; then
+            timeout=1200
+          fi
+          python3 tools/verification/tlc.py --jar "$RUNNER_TEMP/tla2tools.jar" \
+            --family "$FAMILY" --jobs 2 --timeout "$timeout" --logs "$RUNNER_TEMP/tlc-logs" \
+            --cache-in "$RUNNER_TEMP/tlc-cache/results.json" \
+            --cache-out "$RUNNER_TEMP/tlc-results/results.json"
+      - name: Upload TLC logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tlc-logs-${{ matrix.family }}
+          path: ${{ runner.temp }}/tlc-logs/
+          if-no-files-found: warn
+          overwrite: true
+      - name: Save verified result keys
+        if: success() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tlc-results-${{ matrix.family }}
+          path: ${{ runner.temp }}/tlc-results/results.json
+          if-no-files-found: error
+          overwrite: true
+
+  verification:
+    name: Verification
+    if: always()
+    needs: [policy, tlc]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every verification job
+        env:
+          POLICY: ${{ needs.policy.result }}
+          TLC: ${{ needs.tlc.result }}
+        run: test "$POLICY" = success && test "$TLC" = success
