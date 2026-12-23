@@ -108,12 +108,12 @@ Line == Trace[ln + 1]
 AtEvent(ev) == ln < Len(Trace) /\ Line.event = ev
 
 \* The shared body of the two action lines: the line names the host
-\* tick and the in-progress slot length at receipt, the design spec's
-\* submit step runs with the next sequential identifier, and the
-\* identifier and the line counter both advance.
+\* tick at receipt, the design spec's submit step runs with the next
+\* sequential identifier, and the identifier and the line counter
+\* both advance. Each action line checks the slot length on its own,
+\* because the two lines log it at different moments.
 SubmitLine ==
     /\ Line.tick = hostTick
-    /\ Line.slotLength = Len(inProgress)
     /\ Submit(Line.player, nextId, "Normal")
     /\ nextId' = nextId + 1
     /\ ln' = ln + 1
@@ -132,19 +132,23 @@ TraceInit ==
     /\ nextId = 1
 
 \* A client action reaches the host while it runs and is appended to the
-\* in-progress slot. The line's slot length is the slot size before the
+\* in-progress slot. The host appends the action first and emits the
+\* line after, so the line's slot length is the slot size after the
 \* append, and its tick is the host tick at receipt.
 IsActionAppended ==
     /\ AtEvent("action_appended")
+    /\ Line.slotLength = Len(inProgress) + 1
     /\ SubmitLine
 
 \* A client action reaches the host while it waits for lagging players
 \* and is silently dropped. The line also carries the waiting host state
 \* value, which is 1 in the game's host state enumeration, the running
-\* value being 0.
+\* value being 0. A dropped action is not appended, so the line's slot
+\* length is the slot size as it stands.
 IsActionDropped ==
     /\ AtEvent("action_dropped")
     /\ Line.hostState = 1
+    /\ Line.slotLength = Len(inProgress)
     /\ SubmitLine
 
 \* The host changes state: the running value 0 runs the design spec's
@@ -344,8 +348,8 @@ TraceTypeOK ==
 (***************************************************************************)
 SampleTrace ==
     << [event |-> "host_state_changed", tick |-> 0, player |-> TraceClient, actionType |-> 0, slotLength |-> 0, hostState |-> 0, count |-> 0, actions |-> <<>>, batch |-> {}, paused |-> FALSE],
-       [event |-> "action_appended", tick |-> 0, player |-> TraceClient, actionType |-> 5, slotLength |-> 0, hostState |-> 0, count |-> 0, actions |-> <<>>, batch |-> {}, paused |-> FALSE],
-       [event |-> "action_appended", tick |-> 0, player |-> OtherClient, actionType |-> 2, slotLength |-> 1, hostState |-> 0, count |-> 0, actions |-> <<>>, batch |-> {}, paused |-> FALSE],
+       [event |-> "action_appended", tick |-> 0, player |-> TraceClient, actionType |-> 5, slotLength |-> 1, hostState |-> 0, count |-> 0, actions |-> <<>>, batch |-> {}, paused |-> FALSE],
+       [event |-> "action_appended", tick |-> 0, player |-> OtherClient, actionType |-> 2, slotLength |-> 2, hostState |-> 0, count |-> 0, actions |-> <<>>, batch |-> {}, paused |-> FALSE],
        [event |-> "timeslot_sealed", tick |-> 0, player |-> TraceClient, actionType |-> 0, slotLength |-> 0, hostState |-> 0, count |-> 2, actions |-> <<[player |-> TraceClient, type |-> 5], [player |-> OtherClient, type |-> 2]>>, batch |-> {}, paused |-> FALSE],
        [event |-> "timeslots_delivered", tick |-> 1, player |-> TraceClient, actionType |-> 0, slotLength |-> 0, hostState |-> 0, count |-> 0, actions |-> <<>>, batch |-> {0}, paused |-> FALSE],
        [event |-> "timeslots_received", tick |-> 0, player |-> TraceClient, actionType |-> 0, slotLength |-> 0, hostState |-> 0, count |-> 0, actions |-> <<>>, batch |-> {0}, paused |-> FALSE],
