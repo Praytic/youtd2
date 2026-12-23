@@ -135,6 +135,27 @@ Line == Trace[ln + 1]
 \* that consumes a record starts with this guard.
 AtEvent(ev) == ln < Len(Trace) /\ Line.event = ev
 
+\* The next record is a creep removal, a kill or a leak.
+AtRemovalEvent ==
+    /\ ln < Len(Trace)
+    /\ (Line.event = "creep_killed" \/ Line.event = "creep_leaked")
+
+\* The shared tail of the two wave started steps that run a design
+\* spec start action: the level after is the record's level, that
+\* player's wave is spawning, and the record is consumed.
+StartedLine ==
+    /\ level' = Line.level
+    /\ waveState'[Line.player][Line.level] = "Spawning"
+    /\ ln' = ln + 1
+
+\* A spawn record matches the spec when it is for the level the
+\* player's spawner is on, its index is the number of creeps already
+\* spawned for that wave, and its count is the fixed creep count.
+SpawnLineMatches ==
+    /\ Line.level = spawnerWave[Line.player]
+    /\ Line.creepIndex = spawned[Line.player][Line.level]
+    /\ Line.creepCount = CreepsPerWave
+
 TraceInit ==
     /\ Init
     /\ ln = 0
@@ -146,9 +167,7 @@ IsFirstWaveStarted ==
     /\ Line.source = "first"
     /\ ~Line.dropped
     /\ StartFirstWave
-    /\ level' = Line.level
-    /\ waveState'[Line.player][Line.level] = "Spawning"
-    /\ ln' = ln + 1
+    /\ StartedLine
 
 \* The first wave started line for a later level runs the design
 \* spec's next wave action with the line's source, manual or timer.
@@ -157,9 +176,7 @@ IsNextWaveStarted ==
     /\ Line.source \in {"manual", "timer"}
     /\ ~Line.dropped
     /\ StartNextWave(IF Line.source = "manual" THEN "Manual" ELSE "Timer")
-    /\ level' = Line.level
-    /\ waveState'[Line.player][Line.level] = "Spawning"
-    /\ ln' = ln + 1
+    /\ StartedLine
 
 \* A later wave started line for the level the spec has already
 \* started: the same team start as the first line, seen by another
@@ -179,9 +196,7 @@ IsWaveStartedEcho ==
 \* the player's spawner is on; the design spec's spawn action runs.
 IsCreepSpawned ==
     /\ AtEvent("creep_spawned")
-    /\ Line.level = spawnerWave[Line.player]
-    /\ Line.creepIndex = spawned[Line.player][Line.level]
-    /\ Line.creepCount = CreepsPerWave
+    /\ SpawnLineMatches
     /\ SpawnCreep(Line.player)
     /\ ln' = ln + 1
 
@@ -189,9 +204,7 @@ IsCreepSpawned ==
 \* stutter step, per the header.
 IsCreepSpawnFailed ==
     /\ AtEvent("creep_spawn_failed")
-    /\ Line.level = spawnerWave[Line.player]
-    /\ Line.creepIndex = spawned[Line.player][Line.level]
-    /\ Line.creepCount = CreepsPerWave
+    /\ SpawnLineMatches
     /\ UNCHANGED wavesVars
     /\ ln' = ln + 1
 
@@ -200,8 +213,7 @@ IsCreepSpawnFailed ==
 \* asserted on the successor state: the alive count and wave state
 \* after (registered removals only) and the team lives after.
 IsCreepRemoved ==
-    /\ ln < Len(Trace)
-    /\ (Line.event = "creep_killed" \/ Line.event = "creep_leaked")
+    /\ AtRemovalEvent
     /\ LET kind == IF Line.event = "creep_killed" THEN "Kill" ELSE "Leak"
        IN
        \/ /\ Line.registered
@@ -219,14 +231,12 @@ IsCreepRemoved ==
 \* each bounded to just before the wave started line that could
 \* observe its effect, per the header. Neither consumes a record.
 SilentExpireCooldown ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "wave_started"
+    /\ AtEvent("wave_started")
     /\ ExpireCooldown
     /\ UNCHANGED ln
 
 SilentDrop ==
-    /\ ln < Len(Trace)
-    /\ Line.event = "wave_started"
+    /\ AtEvent("wave_started")
     /\ Line.dropped
     /\ Drop(Line.player)
     /\ UNCHANGED ln
