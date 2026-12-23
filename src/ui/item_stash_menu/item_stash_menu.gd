@@ -115,12 +115,6 @@ func _load_current_filter():
 
 		return
 
-#	NOTE: reset scroll position when a filter is defined. If
-#	this is not done, a player may scroll down, turn on a
-#	filter and then see empty stash even though there are
-#	items at the beginning, before visible scrolled area.
-	Utils.reset_scroll_container(_item_scroll_container)
-
 #	Show/hide item buttons depending on whether they match
 #	current filter
 	var rarity_filter: Array[Rarity.enm] = _rarity_filter.get_filter()
@@ -152,6 +146,20 @@ func _load_current_filter():
 		var filter_match: bool = rarity_match && item_type_match && lock_match
 
 		button.visible = filter_match
+
+
+# NOTE: reset scroll position when a filter is defined. If
+# this is not done, a player may scroll down, turn on a
+# filter and then see empty stash even though there are
+# items at the beginning, before visible scrolled area. Do
+# not reset when items change, so that the list doesn't jump
+# to the top when player gets a new item.
+func _on_filter_changed():
+	if !_get_filter_is_none():
+		Utils.reset_scroll_container(_item_scroll_container)
+
+	_load_current_filter()
+	_update_autofill_buttons()
 
 
 # Enable/disable autofill buttons based on which items are
@@ -255,13 +263,11 @@ func _on_close_button_pressed():
 
 
 func _on_rarity_filter_filter_changed():
-	_load_current_filter()
-	_update_autofill_buttons()
+	_on_filter_changed()
 
 
 func _on_item_type_filter_container_filter_changed():
-	_load_current_filter()
-	_update_autofill_buttons()
+	_on_filter_changed()
 
 
 # NOTE: need to update recipe buttons when an item locked
@@ -358,5 +364,4 @@ func _on_sort_button_pressed():
 
 
 func _on_lock_filter_button_toggled(_toggled_on: bool):
-	_load_current_filter()
-	_update_autofill_buttons()
+	_on_filter_changed()
