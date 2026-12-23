@@ -161,6 +161,9 @@ func _ready():
 	if Config.run_test_horadric_tool():
 		TestHoradricTool.run(local_player)
 
+	if Config.run_test_game_over():
+		TestGameOver.run(_game_client, _team_container)
+
 	if Config.run_auto_playtest_bot():
 		PlaytestBot.run(_build_space)
 

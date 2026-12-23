@@ -44,6 +44,7 @@ var _ping_history: Array = [0]
 var _received_any_timeslots: bool = false
 var _paused_by_host: bool = false
 var _ticks_after_game_over: int = 0
+var _simulation_is_stopped: bool = false
 var _last_received_timeslot_list: Array = []
 # Store checksum data for desync debugging: {tick -> checksum_data_dict}
 var _checksum_data_map: Dictionary = {}
@@ -511,6 +512,17 @@ func _game_is_stopped_by_game_over() -> bool:
 	return _ticks_after_game_over > TICKS_BEFORE_STOP_AFTER_WIN
 
 
+func _emit_simulation_stopped():
+	if _simulation_is_stopped:
+		return
+
+	_simulation_is_stopped = true
+
+	if not SimBus.simulation_stopped.get_connections().is_empty():
+		var ticks_after_win: int = mini(_ticks_after_game_over, TICKS_BEFORE_STOP_AFTER_WIN)
+		SimBus.simulation_stopped.emit(_current_tick, ticks_after_win)
+
+
 func _update_state():
 #	NOTE: the pause is implemented this way so that all game
 #	objects/timers are paused but chat commands are still
@@ -521,6 +533,8 @@ func _update_state():
 		return
 
 	if _game_is_stopped_by_game_over():
+		_emit_simulation_stopped()
+
 		return
 
 	_game_time.update(_tick_delta)
