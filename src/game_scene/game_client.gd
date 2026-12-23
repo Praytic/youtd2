@@ -23,6 +23,8 @@ signal received_first_timeslot()
 const TIMESLOT_BUFFER_SIZE_LOWERING_FACTOR: float = 0.4
 const PING_HISTORY_SIZE: int = 10
 const TICKS_PER_SECOND: int = 30
+# Leaves enough time for fireworks after victory
+const TICKS_BEFORE_STOP_AFTER_WIN: int = TICKS_PER_SECOND * 6
 const CHECKSUM_PERIOD_TICKS: int = TICKS_PER_SECOND * GameHost.MULTIPLAYER_TURN_LENGTH
 
 var _tick_delta: float
@@ -41,6 +43,7 @@ var _time_when_sent_ping: int = 0
 var _ping_history: Array = [0]
 var _received_any_timeslots: bool = false
 var _paused_by_host: bool = false
+var _ticks_after_game_over: int = 0
 var _last_received_timeslot_list: Array = []
 # Store checksum data for desync debugging: {tick -> checksum_data_dict}
 var _checksum_data_map: Dictionary = {}
@@ -477,6 +480,37 @@ func _execute_action(action: Dictionary):
 		Action.Type.SORT_ITEM_STASH: ActionSortItemStash.execute(action, player)
 
 
+# Time and abilities stop when the game is over. If this is
+# not done, it's possible to farm gold and exp endlessly.
+# Player can still look around and use menus.
+#
+# NOTE: this f-n uses only state which is same for all
+# clients, so it's safe for multiplayer. In a match with
+# multiple teams, game continues while any team is playing.
+func _game_is_stopped_by_game_over() -> bool:
+	var player_list: Array[Player] = PlayerManager.get_player_list()
+	if player_list.is_empty():
+		return false
+
+	var any_team_won: bool = false
+
+	for player in player_list:
+		var team: Team = player.get_team()
+
+		if !team.finished_the_game():
+			return false
+
+		if team.get_lives_percent() > 0:
+			any_team_won = true
+
+	if !any_team_won:
+		return true
+
+	_ticks_after_game_over += 1
+
+	return _ticks_after_game_over > TICKS_BEFORE_STOP_AFTER_WIN
+
+
 func _update_state():
 #	NOTE: the pause is implemented this way so that all game
 #	objects/timers are paused but chat commands are still
@@ -484,6 +518,9 @@ func _update_state():
 #	that game host still continues to tick and send
 #	timeslots.
 	if _paused_by_host:
+		return
+
+	if _game_is_stopped_by_game_over():
 		return
 
 	_game_time.update(_tick_delta)
