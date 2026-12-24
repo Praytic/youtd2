@@ -4,9 +4,6 @@ on:
   # Reconcile PR lifecycle changes from the default branch, even when PR CI waits for approval.
   schedule:
     - cron: '*/5 * * * *'
-  workflow_run:
-    workflows: ["Peontic review event"]
-    types: [completed]
   push:
     branches: [main]
     paths: [.github/workflows/peontic-review.yml]
