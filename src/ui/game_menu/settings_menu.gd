@@ -12,6 +12,7 @@ signal ok_pressed()
 @export var _enable_sfx: CheckBox
 @export var _enable_mouse_scroll: CheckBox
 @export var _show_combat_log: CheckBox
+@export var _show_creep_path: CheckBox
 @export var _show_tutorial_on_start: CheckBox
 @export var _projectile_density: Slider
 @export var _mouse_scroll: Slider
@@ -59,6 +60,7 @@ func _ready():
 		Settings.ENABLE_SFX: _enable_sfx,
 		Settings.ENABLE_MOUSE_SCROLL: _enable_mouse_scroll,
 		Settings.SHOW_COMBAT_LOG: _show_combat_log,
+		Settings.SHOW_CREEP_PATH: _show_creep_path,
 		Settings.SHOW_TUTORIAL_ON_START: _show_tutorial_on_start,
 	}
 	
