@@ -106,12 +106,13 @@ creep_leaked player_id=0 level=1 damage_to_portal=110 lives_after=0
         replay(records, Path(JAR), self.root)
 
     def project(self):
-        source = self.root / "checkout"
+        root = Path(tempfile.mkdtemp(dir=self.root))
+        source = root / "checkout"
         config = source / "assets/secrets/secrets.csv"
         config.parent.mkdir(parents=True)
         config.write_text("key,value\nsocket.server_key,x\nice.username,y\nice.credential,z\n")
-        work = self.root / "work"
-        output = self.root / "output"
+        work = root / "work"
+        output = root / "output"
         output.mkdir()
         work.mkdir()
         return source, work, output
@@ -126,6 +127,24 @@ creep_leaked player_id=0 level=1 damage_to_portal=110 lives_after=0
         self.assertNotIn("test-private-data", (output / "engine.log").read_text())
         self.assertFalse((source / "override.cfg").exists())
         self.assertFalse((source / "nightly_driver.gd").exists())
+
+    @patch("playtest.subprocess.run")
+    def test_only_known_shutdown_resource_can_warn(self, run):
+        leak = ("ERROR: 1 resources still in use at exit.\n"
+                "   at: clear (core/io/resource.cpp:599)\n"
+                "Resource still in use: res://src/towers/event.gd (GDScript)\n")
+        for console in (CONSOLE + leak, leak + CONSOLE, CONSOLE + leak.replace("event", "other"),
+                        CONSOLE + "SCRIPT ERROR: broken\n" + leak, CONSOLE + leak * 2):
+            with self.subTest(console=console):
+                source, work, output = self.project()
+                run.side_effect = [CompletedProcess([], 0, b""), CompletedProcess([], 0, b""),
+                                   CompletedProcess([], 0, console.encode())]
+                if console == CONSOLE + leak:
+                    self.assertEqual(run_engine(Path(__file__), source, output, work)[2], "won")
+                    self.assertIn("Warning:", (output / "engine.log").read_text())
+                else:
+                    with self.assertRaisesRegex(ValueError, "PlaytestBot failed"):
+                        run_engine(Path(__file__), source, output, work)
 
     @patch("playtest.subprocess.run")
     def test_game_runs_only_in_copy_and_keeps_recording(self, run):

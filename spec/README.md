@@ -82,6 +82,8 @@ The runner opens the title screen in a temporary copy and starts a single-player
 
 Python checks each event, including turn delivery and execution, checksum results, income and portal damage. TLC replays wave starts, spawns, removals, payouts and the outcome against [PlaytestTrace](playtest/PlaytestTrace.tla). This replay checks wave accounting. It does not model every item, spell or multiplayer interaction.
 
+Godot 4.3 can retain `src/towers/event.gd` after the match. The runner reports a warning only for that exact shutdown diagnostic after a terminal result. Other engine errors during play fail the job.
+
 The `playtest-<sha>` artifact keeps the trace, event counts, engine diagnostics and TLC replay for seven days. `lines.json` maps each replay record to its line in `sim_trace.log`. A failed run can leave partial results. To repeat the match on Linux with the assets in place, use Godot 4.3 and a new output directory outside the checkout.
 
 ```sh
