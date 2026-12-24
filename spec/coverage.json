@@ -308,6 +308,7 @@
     "items/item_drop",
     "items/tower_item_container",
     "map/buildable_area",
+    "map/creep_path_indicator",
     "map/map",
     "missions/instances/mission_120_in_60min",
     "missions/instances/mission_240_in_120min",
@@ -691,5 +692,10 @@
     "unit/iterate",
     "unit/selection_indicator"
   ],
-  "rationales": {}
+  "rationales": {
+    "src/game_scene/game_scene.gd": {
+      "sha256": "f32523bc532da599346dd9ee2d3a8f8500c3b99cbeeacde9dec88721f31e1032",
+      "reason": "Connects the local player to the creep path indicator and forwards the selected unit to it. The indicator only draws local UI, so Session behavior is unchanged."
+    }
+  }
 }
