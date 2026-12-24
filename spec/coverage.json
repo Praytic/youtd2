@@ -24,6 +24,12 @@
       "paths": ["actions/action", "actions/action_build_tower", "actions/action_upgrade_tower", "actions/action_transform_tower", "actions/action_sell_tower", "buffs/aura", "buffs/buff", "buffs/buff_type", "towers/tower", "towers/tower_behavior", "unit/unit", "game_scene/manual_timer", "game_scene/game_client"],
       "limits": "One slot and selected buffs. Excludes items, buff groups and individual tower behavior."
     },
+    "VoidDrain": {
+      "properties": ["NoLevelLossInv", "NonIncreasingInv", "Level25ProtectedInv", "ThresholdInv"],
+      "events": ["void_drake_exp_drained"],
+      "paths": ["towers/tower_behaviors/void_drake", "unit/unit", "singletons/experience"],
+      "limits": "Void Drake periodic XP drain only, including both tiers. Excludes silence, creation XP loss, timer scheduling and external experience updates."
+    },
     "Session": {
       "properties": ["RosterInv", "OnlineStartExactInv", "DropInv", "NoDropOnlineInv"],
       "events": ["host_state_changed", "lagging_players_received", "local_game_outcome_observed"],
@@ -337,7 +343,6 @@
     "singletons/effect",
     "singletons/elapsed_timer",
     "singletons/event_bus",
-    "singletons/experience",
     "singletons/experience_password",
     "singletons/globals",
     "singletons/group_manager",
@@ -586,7 +591,6 @@
     "towers/tower_behaviors/undisturbed_crypt",
     "towers/tower_behaviors/valor",
     "towers/tower_behaviors/village_witch",
-    "towers/tower_behaviors/void_drake",
     "towers/tower_behaviors/vulshok_the_berserker",
     "towers/tower_behaviors/warrior_of_light",
     "towers/tower_behaviors/wild_warbeast",
@@ -691,5 +695,8 @@
     "unit/iterate",
     "unit/selection_indicator"
   ],
-  "rationales": {}
+  "rationales": {
+    "src/singletons/sim_bus.gd": {"sha256": "f91f5a27f1741ad30e5bdcd817741deba5f7cc58932d29efd2483cb286549b84", "reason": "Adds only the Void Drake periodic XP observation and its recorder line. No existing event or replay contract changes."},
+    "src/singletons/trace_recorder.gd": {"sha256": "bfe14d308255570439d1238f8d282fc4839e5f33a57371a4ff376f72e02486fe", "reason": "Adds only the Void Drake periodic XP observation and its recorder line. No existing event or replay contract changes."}
+  }
 }

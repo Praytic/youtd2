@@ -1,0 +1,75 @@
+extends Node
+
+func _ready():
+	run.call_deferred()
+
+func run():
+	Experience._level_at_exp = Experience.make_level_at_exp_map(Experience._exp_for_level)
+	var cases = CASE_ROWS
+	for index in range(cases.size()):
+		var row: Array = cases[index]
+		var tower := Tower.new()
+		tower._uid = index + 1
+		tower.tier = row[0]
+		tower._experience_centi = Experience.get_exp_for_level(row[1]) * 100 + row[2]
+		tower._level = Experience.get_level_at_exp(tower.get_exp(), tower.get_player())
+		if tower.get_level() != row[1]:
+			get_tree().quit(1)
+			return
+		add_child(tower)
+		var behavior := VoidDrake.new()
+		behavior.tower = tower
+		behavior._stats = behavior.get_tier_stats()[tower.get_tier()]
+		tower.add_child(behavior)
+		behavior.periodic(null)
+		tower.free()
+	print("VOIDDRAIN_SCENARIO_COMPLETE")
+	get_tree().quit()
+
+class Tower extends Unit:
+	var tier: int
+
+	func get_tier() -> int:
+		return tier
+
+class Event:
+	pass
+
+class Player:
+	func get_max_tower_level() -> int:
+		return 30
+
+	func display_floating_text(_text: String, _unit: Unit, _color: Color):
+		pass
+
+class Effect:
+	const Z_INDEX_BELOW_TOWERS := 0
+
+	static func create_simple_at_unit(_path, _unit, _part = 0) -> int:
+		return 0
+
+	static func set_scale(_id, _scale):
+		pass
+
+	static func set_z_index(_id, _index):
+		pass
+
+	static func set_color(_id, _color):
+		pass
+
+class SFX:
+	static func sfx_at_unit(_path, _unit):
+		pass
+
+class SfxPaths:
+	const LEVEL_UP := ""
+
+class CombatLog:
+	static func log_experience(_unit, _amount):
+		pass
+
+class EventBus:
+	class Events:
+		signal unit_leveled_up()
+
+	static var unit_leveled_up: Signal = Events.new().unit_leveled_up

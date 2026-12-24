@@ -52,6 +52,7 @@ func _ready() -> void:
 	SimBus.desync_notification_received.connect(_on_desync_notification_received)
 	SimBus.local_game_outcome_observed.connect(_on_local_game_outcome_observed)
 	SimBus.lagging_players_received.connect(_on_lagging_players_received)
+	SimBus.void_drake_exp_drained.connect(_on_void_drake_exp_drained)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -353,6 +354,19 @@ func _on_timeslots_acked(tick: int, player_id: int, acked_ticks: Array[int]) -> 
 
 	var line_format: String = "timeslots_acked tick=%d player_id=%d acked_count=%d acked_ticks=%s"
 	_write_line(line_format % [tick, player_id, acked_ticks.size(), ",".join(tick_list)])
+
+
+func _on_void_drake_exp_drained(
+	tower_uid: int,
+	tier: int,
+	level_before: int,
+	floor_exp: int,
+	exp_before: int,
+	exp_after: int,
+	level_after: int,
+) -> void:
+	var line_format: String = "void_drake_exp_drained tower_uid=%d tier=%d level_before=%d floor_exp=%d exp_before=%d exp_after=%d level_after=%d"
+	_write_line(line_format % [tower_uid, tier, level_before, floor_exp, exp_before, exp_after, level_after])
 
 
 func _write_line(line: String) -> void:

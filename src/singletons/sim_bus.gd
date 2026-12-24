@@ -423,6 +423,11 @@ signal local_game_outcome_observed(player_id: int, team_id: int, outcome: String
 # when a subscriber listens.
 signal lagging_players_received(tick: int, player_id: int, lagging_player_names: Array[String])
 
+# Void Drake's periodic drain finished, including no-op decisions.
+# Experience is measured in centiunits, except floor_exp which is
+# the whole experience requirement for level_before.
+signal void_drake_exp_drained(tower_uid: int, tier: int, level_before: int, floor_exp: int, exp_before: int, exp_after: int, level_after: int)
+
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
 

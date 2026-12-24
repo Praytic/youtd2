@@ -1,0 +1,13 @@
+enum BodyPart { ORIGIN }
+signal level_changed(increased: bool)
+var _level: int
+var _experience_centi: int
+var _uid: int
+var _sprite_dimensions := Vector2(1.0, 1.0)
+var _player := Player.new()
+
+func get_player() -> Player:
+	return _player
+
+func set_level(level: int):
+	_level = level

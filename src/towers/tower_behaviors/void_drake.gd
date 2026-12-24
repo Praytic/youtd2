@@ -43,6 +43,13 @@ func periodic(_event: Event):
 	if exp_removed >= 0.1 && level != 25:
 		tower.remove_exp_flat(exp_removed)
 
+	# Report the decision even when no experience was removed.
+	if not SimBus.void_drake_exp_drained.get_connections().is_empty():
+		SimBus.void_drake_exp_drained.emit(
+			tower.get_uid(), tower.get_tier(), level, exp_for_level,
+			roundi(current_exp * 100.0), roundi(tower.get_exp() * 100.0), tower.get_level(),
+		)
+
 
 func on_create(preceding: Tower):
 	if preceding == null:

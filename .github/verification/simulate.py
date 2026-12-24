@@ -10,7 +10,7 @@ import network_scenario
 import record_lockstep
 
 
-FAMILIES = ("Consistency", "Economy", "Lockstep", "Session", "Towers", "Waves")
+FAMILIES = ("Consistency", "Economy", "Lockstep", "Session", "Towers", "VoidDrain", "Waves")
 
 
 def setup(project, family, online):
@@ -53,7 +53,7 @@ def run(family, engine, jar, directory, online=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--family", required=True, type=str.capitalize, choices=FAMILIES)
+    parser.add_argument("--family", required=True, type=lambda value: next((family for family in FAMILIES if family.lower() == value.lower()), value), choices=FAMILIES)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--godot", default="godot")
     parser.add_argument("--jar", required=True, type=Path)
