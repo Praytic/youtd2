@@ -115,6 +115,14 @@ Line == Trace[ln + 1]
 \* that consumes a record starts with this guard.
 AtEvent(ev) == ln < Len(Trace) /\ Line.event = ev
 
+\* A silent step consumes no record: it may run only while the next
+\* record is the event that could observe its effect, and it leaves
+\* the record counter unchanged. Every silent step starts with this
+\* guard for its bounding event.
+SilentAt(ev) ==
+    /\ AtEvent(ev)
+    /\ UNCHANGED ln
+
 TraceInit ==
     /\ Init
     /\ ln = 0
@@ -125,36 +133,30 @@ TraceInit ==
 \* design spec actions themselves decide which start path a silent
 \* step may take, so one set of steps serves both configs.
 SilentCreateLobby ==
-    /\ AtEvent("host_waiting")
+    /\ SilentAt("host_waiting")
     /\ CreateLobby
-    /\ UNCHANGED ln
 
 SilentJoinLobby ==
-    /\ AtEvent("host_waiting")
+    /\ SilentAt("host_waiting")
     /\ \E p \in Line.roster: JoinLobby(p)
-    /\ UNCHANGED ln
 
 SilentStartLAN ==
-    /\ AtEvent("host_waiting")
+    /\ SilentAt("host_waiting")
     /\ lobby = Line.roster
     /\ StartLAN
-    /\ UNCHANGED ln
 
 SilentStartTransfer ==
-    /\ AtEvent("host_waiting")
+    /\ SilentAt("host_waiting")
     /\ lobby = Line.roster
     /\ StartTransfer
-    /\ UNCHANGED ln
 
 SilentJoinGameMatch ==
-    /\ AtEvent("host_waiting")
+    /\ SilentAt("host_waiting")
     /\ \E p \in Line.roster: JoinGameMatch(p)
-    /\ UNCHANGED ln
 
 SilentStartOnline ==
-    /\ AtEvent("host_waiting")
+    /\ SilentAt("host_waiting")
     /\ StartOnline
-    /\ UNCHANGED ln
 
 \* The host began waiting for lagging players: one waiting record
 \* per lagging player, per the header, running the disconnect of
@@ -183,9 +185,8 @@ IsLaggingReceived ==
 \* only while the host is alive, so an online trace can never use
 \* it and a resumed record after a wait does not validate there.
 SilentDropLagging ==
-    /\ AtEvent("host_resumed")
+    /\ SilentAt("host_resumed")
     /\ DropLagging
-    /\ UNCHANGED ln
 
 \* The host stopped waiting: the resumed record, an asserting
 \* stutter once nobody is lagging and the line carries the empty
