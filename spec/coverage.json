@@ -308,6 +308,7 @@
     "items/item_drop",
     "items/tower_item_container",
     "map/buildable_area",
+    "map/creep_path_indicator",
     "map/map",
     "missions/instances/mission_120_in_60min",
     "missions/instances/mission_240_in_120min",
@@ -693,8 +694,8 @@
   ],
   "rationales": {
     "src/game_scene/game_scene.gd": {
-      "sha256": "be70826d0b8a2dbe7540142fbf9cb0621fa2bebfaac3b4226a259c6cb5401ddd",
-      "reason": "Adds a hook which runs the item stash scroll test only when config/run_test_item_stash_scroll is enabled. The normal Session flow is unchanged."
+      "sha256": "fe16477e40edbaee0dcbfbd9496fa857176234fa8a7fc48d7708a14ded929267",
+      "reason": "The creep path indicator only draws local UI. The item stash scroll test runs only when config/run_test_item_stash_scroll is enabled. Normal Session behavior is unchanged."
     }
   }
 }
