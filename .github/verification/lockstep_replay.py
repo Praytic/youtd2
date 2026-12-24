@@ -71,20 +71,30 @@ def parse_log(path):
 
 def replay(log, jar):
     trace = parse_log(log)
-    config = (SPEC / "LockstepTrace.cfg").read_text(encoding="utf8")
-    if config.count("Trace <- SampleTrace") != 1:
-        raise ValueError("cannot replace SampleTrace in LockstepTrace.cfg")
+    return check_trace("Lockstep", trace, jar)
+
+
+def check_trace(family, trace, jar, *, online=False, diagnostics=None):
+    """Bind only the observed records, keeping all invariants and properties."""
+    name = f"{family}Trace"
+    config = (SPEC / (name + ("Online.cfg" if online else ".cfg"))).read_text(encoding="utf8")
+    binding = "Trace <- " + ("OnlineSampleTrace" if online else "SampleTrace")
+    if config.count(binding) != 1:
+        raise ValueError(f"cannot replace {binding} in {name}")
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
-        for module in ("Lockstep.tla", "LockstepTrace.tla"):
+        for module in (family + ".tla", name + ".tla"):
             shutil.copyfile(SPEC / module, work / module)
         (work / "Replay.tla").write_text(
-            f"---- MODULE Replay ----\nEXTENDS LockstepTrace\nRecorded == {trace}\n====\n",
+            f"---- MODULE Replay ----\nEXTENDS {name}\nRecorded == {trace}\n====\n",
             encoding="ascii",
         )
         (work / "Replay.cfg").write_text(
-            config.replace("Trace <- SampleTrace", "Trace <- Recorded"), encoding="utf8"
+            config.replace(binding, "Trace <- Recorded"), encoding="utf8"
         )
+        if diagnostics:
+            for path in work.iterdir():
+                shutil.copyfile(path, diagnostics / path.name)
         result = subprocess.run(
             ["java", "-XX:+UseParallelGC", "-cp", str(jar.resolve(strict=True)), "tlc2.TLC", "Replay"],
             cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60,
@@ -93,7 +103,8 @@ def replay(log, jar):
     if result.returncode or "Model checking completed. No error has been found." not in output:
         consumed = re.findall(r"/\\ ln = (\d+)", output)
         if consumed and "Error: Deadlock reached." in output:
-            raise ValueError(f"TLC deadlock at log line {int(consumed[-1]) + 1}\n{output}")
+            location = "log line" if family == "Lockstep" else "record"
+            raise ValueError(f"TLC deadlock at {location} {int(consumed[-1]) + 1}\n{output}")
         raise ValueError(f"TLC did not verify the trace (exit {result.returncode})\n{output}")
     return output
 

@@ -62,7 +62,7 @@ def drift(data, previous, changed):
             continue
         for family in sorted(families):
             evidence = {f"spec/{family}.tla", f"spec/{family}Trace.tla",
-                        f"tools/verification/test_{family.lower()}_replay.py"}
+                        f".github/verification/test_{family.lower()}_replay.py"}
             if not changed & evidence:
                 yield f"{path}: update {family} model or replay test, or explain unchanged behavior ({digest})"
 

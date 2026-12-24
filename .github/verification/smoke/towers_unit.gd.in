@@ -1,0 +1,28 @@
+signal buff_list_changed
+signal death(event: Event)
+signal kill(event: Event)
+signal level_changed(increased: bool)
+signal attack(event: Event)
+signal attacked(event: Event)
+signal dealt_damage(event: Event)
+signal damaged(event: Event)
+signal spell_casted(event: Event)
+signal spell_targeted(event: Event)
+
+var _buff_list: Array[Buff] = []
+var _buff_map: Dictionary = {}
+var _uid := 0
+var _level := 1
+var modifier_total := 0.0
+
+func get_prop_buff_duration() -> float:
+	return 1.0
+
+func get_prop_debuff_duration() -> float:
+	return 1.0
+
+func get_position_wc3_2d() -> Vector2:
+	return Vector2.ZERO
+
+func _modify_property_internal(_type: int, value: float, direction: int):
+	modifier_total += value * direction

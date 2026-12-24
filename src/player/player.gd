@@ -802,7 +802,9 @@ func _on_wave_spawner_wave_finished(level: int):
 	add_gold(income, source_is_income)
 
 	if not SimBus.wave_income_paid.get_connections().is_empty():
-		SimBus.wave_income_paid.emit(_id, level, [upkeep, interest], [gold_centi_before, _gold_centi])
+		var income_amounts: Array[int] = [upkeep, interest]
+		var gold_centi: Array[int] = [gold_centi_before, _gold_centi]
+		SimBus.wave_income_paid.emit(_id, level, income_amounts, gold_centi)
 
 	add_tomes(KNOWLEDGE_TOMES_INCOME)
 

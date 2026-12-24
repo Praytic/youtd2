@@ -22,10 +22,6 @@ func receive_pong():
 func receive_alive_check():
 	pass
 
-@rpc("authority", "call_local", "reliable")
-func set_lagging_players(_names: Array):
-	pass
-
 func _execute_action(action: Dictionary):
 	executed.append(action[Action.Field.TYPE])
 

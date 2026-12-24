@@ -1,4 +1,4 @@
-"""Run with unittest discover -s tools/verification and TLA2TOOLS_JAR set for TLC."""
+"""Run with unittest discover -s .github/verification and TLA2TOOLS_JAR set for TLC."""
 
 import os
 from pathlib import Path
@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import lockstep_replay as replay
+import record_lockstep
 
 
 LOG = """host_state_changed tick=0 host_state=0 lagging_count=0 lagging_player_ids=
@@ -33,6 +34,18 @@ class ReplayTest(unittest.TestCase):
     def write(self, data):
         self.log.write_bytes(data.encode("ascii"))
         return self.log
+
+    def test_action_enum_used_by_the_turn(self):
+        # Keep the wire values in the converter tied to Action.Type.
+        project = self.log.parent / "project"
+        record_lockstep.prepare(project)
+        source = (project / "host.gd").read_text()
+        action_types = source.split("enum Type {", 1)[1].split("}", 1)[0]
+        names = [name.strip() for name in action_types.split(",")]
+        for action, number in (("UPGRADE_TOWER", 5), ("CHAT", 2)):
+            self.assertEqual(number, names.index(action))
+            self.assertIn(f"Action.Type.{action}", source)
+            self.assertIn(f"action_type={number} ", LOG)
 
     def test_requires_complete_run(self):
         with self.assertRaises(FileNotFoundError):

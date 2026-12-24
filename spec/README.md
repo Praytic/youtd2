@@ -38,11 +38,13 @@ Run from the repository root with Python 3.11 or later, Java 21, Godot 4.3 and t
 
 ```sh
 export TLA2TOOLS_JAR=/path/to/tla2tools.jar
-python3 -m unittest discover -s tools/verification -p 'test_*.py'
-python3 tools/verification/coverage_check.py
-python3 tools/verification/record_lockstep.py ../sim_trace.log --godot godot
-python3 tools/verification/lockstep_replay.py ../sim_trace.log --jar "$TLA2TOOLS_JAR"
-python3 tools/verification/tlc.py --jar "$TLA2TOOLS_JAR" --logs ../tlc-logs --timeout 1200
+python3 -m unittest discover -s .github/verification -p 'test_*.py'
+python3 .github/verification/coverage_check.py
+for family in Consistency Economy Lockstep Session Towers Waves; do
+  python3 .github/verification/simulate.py --family "$family" --godot godot \
+    --jar "$TLA2TOOLS_JAR" --output "../replay/$family" || exit 1
+done
+python3 .github/verification/tlc.py --jar "$TLA2TOOLS_JAR" --logs ../tlc-logs --timeout 1200
 ```
 
 Use `--family Lockstep` to run a single family. The runner separates findings by invariant. A negative example must fail at the expected record or property. A timeout, tool error or unexpected pass fails the job. A successful main push saves result keys. Each key covers the effective config, local dependencies, expected outcome, runner, workflow and toolchain. A miss starts from the initial states. The game trace always runs again.
@@ -51,13 +53,26 @@ Use `--family Lockstep` to run a single family. The runner separates findings by
 
 [coverage.json](coverage.json) maps scripts to selected properties and recorder events. Paths omit the initial `src/` and final `.gd`. The shared scripts serve all models. An entry describes partial coverage. Keep missing behaviors visible in the limits and list scripts with no mapping under `unmodeled`.
 
-Run `python3 tools/verification/coverage_check.py --base origin/main` after committing a change. For each affected family, update its model, trace module or replay test. If behavior did not change, record a reason for review under `rationales`. Use the full path as the key and an object with `sha256` and `reason` as the value. The checker prints the required digest. Stale entries and unrelated edits cannot satisfy this check. A reviewer still needs to judge the behavior.
+Run `python3 .github/verification/coverage_check.py --base origin/main` after committing a change. For each affected family, update its model, trace module or replay test. If behavior did not change, record a reason for review under `rationales`. Use the full path as the key and an object with `sha256` and `reason` as the value. The checker prints the required digest. Stale entries and unrelated edits cannot satisfy this check. A reviewer still needs to judge the behavior.
 
 ### Runtime scope
 
-The headless scenario builds an isolated Godot project with the production bus, recorder and selected host and client methods. It submits two actions, seals a slot, delivers it locally, executes a tick, acknowledges it and drops another action during a wait. The peer roster, lag detection, game effects and checksum input are test doubles. The parser expects all eleven events in order. TLC checks the submitted player and type against the sealed and executed actions.
+Each family runs in a fresh Godot project. The project loads the game's SimBus, trace recorder and selected methods from the checked-out revision. Fixtures supply the scene, inputs and services that need assets or a network. The scenarios exercise small parts of a match. They do not run the full game, connect to a server or load player data.
 
-The other five families still use example traces. Real matches, multiple processes, action payloads and checksum values need more coverage.
+| Family | Scenario | Limits |
+| --- | --- | --- |
+| Consistency | Two clients execute the same upgrade action. The host collects and compares both checksums. | One process. Each client hashes its list of actions. |
+| Economy | Build two towers, reject a third for lack of gold, sell one, collect income and research an element. | Build mode. The three tower prices come from the game table. |
+| Lockstep | Append two actions, seal and deliver a turn, execute it, acknowledge it and drop an action during a wait. | One local client. The fixture supplies lag and action effects. |
+| Session | Detect a late peer and show the wait. In the LAN run, receive a drop and resume. In the online run, keep waiting. | Fixed roster and contact times. The model supplies the lobby steps. |
+| Towers | Build and sell a tower, apply duplicate buffs and an aura, purge two debuffs in order and remove the aura on sale. | Two ticks, one target and fixed tower prices. |
+| Waves | Start a wave for two players, leak one creep, kill seven and win after the timer starts the second wave. | Fixed paths and groups of two creeps. One leak costs one model life. |
+
+The Economy adapter counts ten gold as one model unit and checks the remainder before replay. It shifts the initial tome balance by 20 and maps the wave award from eight to two and the first research cost from 20 to two. The recorded tower tome cost stays at four.
+
+Each parser checks the event sequence and maps the observed values to its trace module. Missing records, engine errors and failed replays fail verification. The workflow runs all six jobs in parallel on every PR, main push, manual run and nightly run. These jobs always record new traces. Only the separate model checks use cached results.
+
+Download the family artifact, such as `economy-<sha>`, for `sim_trace.log`, the Godot and TLC output in `tlc.log`, and the model files. Session puts its second replay in `online/`. To repeat a completed conversion, run `java -cp "$TLA2TOOLS_JAR" tlc2.TLC Replay` in the extracted directory with an absolute jar path. A failure before conversion can leave only the log files.
 
 ### Nightly release
 

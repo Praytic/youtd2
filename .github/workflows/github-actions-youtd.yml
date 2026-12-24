@@ -54,8 +54,8 @@ jobs:
         if: steps.candidate.outputs.tag
         run: |
           sed -i "s/^config\/version=.*/config\/version=\"nightly-${GITHUB_SHA:0:12}\"/" project.godot
-          bash tools/verification/setup_godot.sh --export
-          python3 tools/verification/package_game.py --godot "$RUNNER_TEMP/godot" --output "$RUNNER_TEMP/dist"
+          bash .github/verification/setup_godot.sh --export
+          python3 .github/verification/package_game.py --godot "$RUNNER_TEMP/godot" --output "$RUNNER_TEMP/dist"
           cd "$RUNNER_TEMP/dist"
           sha256sum linux.zip macos.zip web.zip windows.zip > SHA256SUMS
       - name: Stage only validated archives

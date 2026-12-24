@@ -107,10 +107,11 @@ static func emit_economy_action_executed(
 		return
 
 	var balances_after: Array[int] = [roundi(player.get_gold() * 100), player.get_tomes(), player.get_food()]
+	var tower_ids: Array[int] = [tower_id, prev_tower_id]
 	SimBus.economy_action_executed.emit(
 		player.get_id(),
 		action_type,
-		[tower_id, prev_tower_id],
+		tower_ids,
 		balances_before,
 		balances_after,
 	)
@@ -130,10 +131,11 @@ static func emit_economy_action_rejected(
 	if balances.is_empty():
 		return
 
+	var tower_ids: Array[int] = [tower_id, prev_tower_id]
 	SimBus.economy_action_rejected.emit(
 		player.get_id(),
 		action_type,
-		[tower_id, prev_tower_id],
+		tower_ids,
 		balances,
 	)
 
