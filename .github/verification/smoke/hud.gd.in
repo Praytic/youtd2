@@ -1,0 +1,10 @@
+
+var _hud = self
+var visible_peers := []
+var waiting := false
+
+func set_waiting_for_lagging_players_indicator_player_list(names: Array):
+	visible_peers = names
+
+func set_waiting_for_lagging_players_indicator_visible(value: bool):
+	waiting = value

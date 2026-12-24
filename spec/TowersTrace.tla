@@ -127,6 +127,12 @@ ListSize(bf, dup) == ActiveCount(bf, dup)
 MapSize(bf, dup, dm) ==
     Cardinality({t \in Types : bf[t].active}) + (IF dm /= 0 THEN 1 ELSE 0)
 
+\* The list and map sizes the unit lines report for the successor
+\* state, asserted together by every step whose cascade reports them.
+SizesMatch ==
+    /\ ListSize(buff', dupIds') = Line.listSize
+    /\ MapSize(buff', dupIds', dupMap') = Line.mapSize
+
 \* Every record step also asserts the record's tick and phase match
 \* the state its design spec action runs in.
 AtRecord ==
@@ -134,14 +140,17 @@ AtRecord ==
     /\ Line.tick = tick
     /\ Line.phase = phase
 
+\* A record step for the given event: the event guard together with
+\* the tick and phase match every record step asserts.
+AtRecordEvent(ev) == AtEvent(ev) /\ AtRecord
+
 TraceInit ==
     /\ Init
     /\ ln = 0
 
 \* A tower built into the empty slot: the lifecycle line for a build.
 IsTowerBuilt ==
-    /\ AtEvent("tower_built")
-    /\ AtRecord
+    /\ AtRecordEvent("tower_built")
     /\ Build(Line.family)
     /\ towerTier' = Line.towerTierAfter
     /\ ln' = ln + 1
@@ -149,8 +158,7 @@ IsTowerBuilt ==
 \* A tower sold: the lifecycle line for a sell, asserted against the
 \* state after the slot tower's own buffs died with their caster.
 IsTowerSold ==
-    /\ AtEvent("tower_sold")
-    /\ AtRecord
+    /\ AtRecordEvent("tower_sold")
     /\ Sell
     /\ towerTier' = Line.towerTierAfter
     /\ ln' = ln + 1
@@ -158,22 +166,18 @@ IsTowerSold ==
 \* A stacking-disabled instance added to the creep: the unit buff
 \* added line, with the list and map sizes after the add.
 IsDupAdded ==
-    /\ AtEvent("dup_added")
-    /\ AtRecord
+    /\ AtRecordEvent("dup_added")
     /\ DupAdd(Line.id)
-    /\ ListSize(buff', dupIds') = Line.listSize
-    /\ MapSize(buff', dupIds', dupMap') = Line.mapSize
+    /\ SizesMatch
     /\ ln' = ln + 1
 
 \* A stacking-disabled instance removed: the unit buff removed line,
 \* with the list and map sizes after the removal. The map size can
 \* honestly drop to zero while another instance stays active.
 IsDupRemoved ==
-    /\ AtEvent("dup_removed")
-    /\ AtRecord
+    /\ AtRecordEvent("dup_removed")
     /\ DupRemove(Line.id)
-    /\ ListSize(buff', dupIds') = Line.listSize
-    /\ MapSize(buff', dupIds', dupMap') = Line.mapSize
+    /\ SizesMatch
     /\ ln' = ln + 1
 
 \* One aura timer decision for the modeled creep, merged with its
@@ -182,8 +186,7 @@ IsDupRemoved ==
 \* effect is active from the aura the record names and is tracked
 \* exactly when the record says the target was appended.
 IsAuraResolved ==
-    /\ AtEvent("aura_resolved")
-    /\ AtRecord
+    /\ AtRecordEvent("aura_resolved")
     /\ AuraTick(Line.caster, Line.level, Line.tier, Line.family)
     /\ buff'["aura"].active
     /\ buff'["aura"].caster = Line.caster
@@ -196,8 +199,7 @@ IsAuraResolved ==
 \* design spec's timer step. No timed buff is active in the sample
 \* trace's timer phase, so no periodic step precedes it there.
 IsTimerTick ==
-    /\ AtEvent("timer_tick")
-    /\ AtRecord
+    /\ AtRecordEvent("timer_tick")
     /\ TimerTick
     /\ timersDone'
     /\ ln' = ln + 1
@@ -208,16 +210,14 @@ IsTimerTick ==
 \* the buff is active with the record's level and duration and the
 \* list and map sizes the unit lines of the same cascade report.
 IsBuffApplied ==
-    /\ AtEvent("buff_applied")
-    /\ AtRecord
+    /\ AtRecordEvent("buff_applied")
     /\ Line.result = "created"
     /\ ApplyBuff(Line.buffType, Line.level, Line.tier, Line.family,
                  Line.caster, Line.duration)
     /\ buff'[Line.buffType].active
     /\ buff'[Line.buffType].level = Line.level
     /\ buff'[Line.buffType].remaining = Line.duration
-    /\ ListSize(buff', dupIds') = Line.listSize
-    /\ MapSize(buff', dupIds', dupMap') = Line.mapSize
+    /\ SizesMatch
     /\ ln' = ln + 1
 
 \* A purge: the selection line and its removal line merged. The
@@ -225,8 +225,7 @@ IsBuffApplied ==
 \* which is the buff the design spec's purge step removes, and the
 \* successor asserts that type is gone.
 IsBuffPurged ==
-    /\ AtEvent("buff_purged")
-    /\ AtRecord
+    /\ AtRecordEvent("buff_purged")
     /\ LET purgableSeq == SelectSeq(order, LAMBDA x : buff[x].purgable)
        IN
        /\ purgableSeq /= <<>>

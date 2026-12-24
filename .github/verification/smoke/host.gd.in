@@ -1,0 +1,68 @@
+extends Node
+
+# Test doubles for player identity, fixed pacing and the lag detector.
+class Player:
+	var id: int
+	func _init(value: int):
+		id = value
+	func get_id() -> int:
+		return id
+	func get_peer_id() -> int:
+		return id
+
+class PlayerManager:
+	static var sender: int = 1
+	static func get_player_by_peer_id(_peer_id: int) -> Player:
+		return Player.new(sender)
+	static func get_player_list() -> Array[Player]:
+		return [Player.new(1), Player.new(2)]
+	static func get_undropped_player_list() -> Array[Player]:
+		# Only loop back the local client's RPC.
+		return [Player.new(1)]
+	static func get_local_player() -> Player:
+		return Player.new(1)
+
+class Constants:
+	const MAX_UPDATE_TICKS_PER_PHYSICS_TICK = 1
+
+class Globals:
+	static func get_update_ticks_per_physics_tick() -> int:
+		return 1
+
+var _current_tick := 0
+var _turn_length := 3
+var _in_progress_timeslot: Array = []
+var _player_timeslot_send_queue := {1: {}, 2: {}}
+var _state: HostState = HostState.WAITING_FOR_LAGGING_PLAYERS
+var _game_client: Node
+var lagging := false
+
+func _get_lagging_players() -> Array[Player]:
+	if lagging:
+		return [Player.new(2)]
+	return []
+
+func _get_player_name_list(_players: Array[Player]) -> Array[String]:
+	return []
+
+func _update_last_contact_time_for_player(_id: int):
+	pass
+
+@rpc("any_peer", "call_local", "reliable")
+func receive_timeslot_checksum(_tick: int, _checksum: PackedByteArray):
+	pass
+
+func scenario():
+	_on_alive_check_timer_timeout()
+	PlayerManager.sender = 1
+	receive_action({Action.Field.TYPE: Action.Type.UPGRADE_TOWER})
+	PlayerManager.sender = 2
+	receive_action({Action.Field.TYPE: Action.Type.CHAT})
+	_update_state_running()
+	_game_client._do_tick()
+	PlayerManager.sender = 1
+	receive_ping(_game_client._last_received_timeslot_list)
+	lagging = true
+	_update_state_running()
+	PlayerManager.sender = 2
+	receive_action({Action.Field.TYPE: Action.Type.UPGRADE_TOWER})

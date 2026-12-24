@@ -1,0 +1,285 @@
+"""Record and replay a two-player wave lifecycle under Godot."""
+
+from decimal import Decimal
+from pathlib import Path
+import re
+from textwrap import indent
+
+from record_lockstep import HERE, ROOT, extract
+
+
+# Keep production method bodies and traced values intact. Nested classes let
+# the fixture supply the small Godot world those methods expect.
+SOURCES = {
+    "Constants": {
+        "singletons/constants.gd": (
+            "const BASE_ITEM_DROP_CHANCE", "const TIME_BETWEEN_WAVES", "const WAVE_COUNT_NEVERENDING",
+            "const TOMES_WARNING_THRESHOLD", "const WAVE_LEVEL_AFTER_WHICH_TOME_WARNINGS_STOP",
+        ),
+    },
+    "CreepSize": {
+        "enums/creep_size.gd": (
+            "enum enm", "static var _string_map", "static var _item_drop_roll_count",
+            "static var _portal_damage_multiplier_map", "static var _gold_multiplier_map",
+            "static var health_multiplier_map", "static func convert_to_string",
+            "static func get_item_drop_roll_count",
+            "static func get_gold_multiplier", "static func get_portal_damage_multiplier",
+            "static func is_challenge",
+        ),
+    },
+    "CreepCategory": {
+        "enums/creep_category.gd": (
+            "enum enm", "static var _string_map", "static func convert_to_string",
+        ),
+    },
+    **{
+        name: {f"enums/{filename}.gd": ("enum enm",)}
+        for name, filename in (("Difficulty", "difficulty"), ("ArmorType", "armor_type"),
+                               ("GameMode", "game_mode"))
+    },
+    "ManualTimer": {
+        "game_scene/manual_timer.gd": (
+            "signal timeout", "var time_left", "@export var wait_time", "@export var one_shot",
+            "var _stopped", "var paused", "func set_wait_time", "func get_wait_time",
+            "func set_one_shot", "func is_one_shot", "func set_paused", "func is_paused",
+            "func start", "func stop", "func update", "func is_stopped", "func get_time_left",
+        ),
+    },
+    "Team": {
+        "player/team.gd": (
+            "signal started_first_wave", "signal game_lose", "signal game_win",
+            "signal level_changed", "const PORTAL_DAMAGE_SFX_COOLDOWN",
+            "const START_WAVE_ACTION_COOLDOWN", "var _id", "var _lives", "var _level",
+            "var _player_list", "var _finished_the_game", "var _player_defined_autospawn_time",
+            "@export var _next_wave_timer", "@export var _portal_damage_sound_cooldown_timer",
+            "@export var _start_wave_action_cooldown_timer", "func get_players",
+            "func get_wave_is_in_progress", "func finished_the_game", "func start_first_wave",
+            "func start_next_wave", "func add_player", "func get_lives_percent", "func modify_lives",
+            "func get_level", "func is_local", "func set_autospawn_time",
+            "func play_portal_damage_sfx", "func _start_wave", "func _emit_local_game_outcome_observed",
+            "func _do_game_win", "func _do_game_lose", "func _start_timer_before_next_wave",
+            "func _get_extreme_autospawn_time", "func _get_bonus_wave_autospawn_time",
+            "func _on_next_wave_timer_timeout", "func _on_player_wave_spawned",
+            "func _on_player_wave_finished",
+        ),
+    },
+    "Player": {
+        "player/player.gd": (
+            "signal wave_finished", "signal wave_spawned", "signal game_lose", "signal generated_waves",
+            "const MAX_GOLD", "const INTEREST_GAIN_MAX", "const MAX_KNOWLEDGE_TOMES",
+            "const KNOWLEDGE_TOMES_INCOME", "const INITIAL_GOLD", "const INITIAL_TOMES",
+            "var _team", "var _income_rate", "var _interest_rate", "var _gold_centi",
+            "var _gold_farmed_centi", "var _tomes", "var _id", "var _builder", "var _is_dropped",
+            "func get_id", "func get_team", "func generate_waves", "func start_wave",
+            "func wave_is_in_progress", "func wave_is_finished", "func give_gold", "func add_gold",
+            "func add_tomes", "func get_tomes", "func _set_gold_centi", "func _set_tomes",
+            "func emit_game_lose_signal", "func _on_wave_spawner_wave_finished",
+            "func _on_wave_spawner_wave_spawned",
+        ),
+    },
+    "WaveSpawner": {
+        "creeps/wave_spawner.gd": (
+            "signal wave_spawned", "signal wave_finished", "var _wave_list", "var _current_wave",
+            "var _player", "@export var _creep_spawner", "func get_wave", "func set_player",
+            "func generate_waves", "func start_wave", "func wave_is_finished",
+            "func _generate_waves_for_level_range", "func _on_creep_spawner_all_creeps_spawned",
+            "func _on_wave_finished",
+        ),
+    },
+    "CreepSpawner": {
+        "creeps/creep_spawner.gd": (
+            "signal all_creeps_spawned", "const _creep_delay_map", "var _player", "var _ground_path",
+            "var _air_path", "var _current_wave", "var _creep_index", "@export var _timer_between_creeps",
+            "func set_player", "func start_spawning_wave", "func _spawn_next_creep",
+            "func _get_player_id", "func _get_creep_path", "func _on_spawn_timer_timeout",
+            "func _on_game_lose", "static func get_creep_health", "static func get_creep_delay",
+        ),
+    },
+    "Wave": {
+        "creeps/wave.gd": (
+            "enum State", "signal finished", "var _alive_creep_list", "var _level", "var _race",
+            "var _armor_type", "var state", "var _specials", "var _base_hp", "var _base_armor",
+            "var _creep_combination", "var _creep_size", "func _on_creep_tree_exited",
+            "func get_creep_race", "func get_creep_size", "func get_creep_combination",
+            "func get_creep_count", "func get_armor_type", "func get_level", "func get_specials",
+            "func get_base_hp", "func get_base_armor", "func add_alive_creep",
+            "static func get_scene_name_for_creep_type",
+        ),
+    },
+    "Unit": {
+        "unit/unit.gd": (
+            "signal kill", "signal death", "signal health_changed", "var _base_health",
+            "var _health", "var _lowest_health", "var _kill_count", "var _player",
+            "func get_player", "func remove_from_game", "func _killed_by_unit", "func _accept_kill",
+            "func _get_bounty_for_target", "func get_damage_done", "func set_health",
+            "func set_base_health", "func get_base_health", "func get_overall_health",
+        ),
+    },
+    "Creep": {
+        "creeps/creep.gd": (
+            "signal moved", "var _path", "var _size", "var _category", "var _armor_type",
+            "var _current_path_index", "var _spawn_level", "var _portal_damage_multiplier",
+            "func set_properties", "func get_damage_to_portal", "func _move",
+            "func _deal_damage_to_portal", "func get_base_bounty_value",
+            "func get_size_including_challenge_sizes", "func get_spawn_level",
+        ),
+    },
+}
+
+
+def prepare(project: Path):
+    script = (HERE / "smoke/waves.gd.in").read_text()
+    for name, source_methods in SOURCES.items():
+        sections = []
+        for path, declarations in source_methods.items():
+            source = (ROOT / "src" / path).read_text()
+            sections.extend(extract(source, declaration) for declaration in declarations)
+        script = script.replace(f"\t@{name}@", indent("\n".join(sections), "\t"))
+    (project / "scenario.gd").write_text(script)
+
+
+PLAYERS = {1, 2}
+WAVE_COUNT = 2
+CREEPS_PER_WAVE = 2
+INIT_LIVES = 2
+RAW_INIT_LIVES = Decimal(100)
+INTEGER = r"(0|[1-9][0-9]{0,8})"
+DECIMAL = r"(-?(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,15})?)"
+SCHEMAS = {
+    "wave_started": rf"player_id={INTEGER} level={INTEGER} source=(first|timer) dropped=false",
+    "creep_spawned": (
+        rf"player_id={INTEGER} level={INTEGER} creep_index={INTEGER} creep_count={INTEGER}"
+    ),
+    "lives_changed": rf"amount={DECIMAL} lives={DECIMAL}->{DECIMAL} finished=false",
+    "creep_leaked": rf"player_id={INTEGER} level={INTEGER} damage_to_portal={DECIMAL} lives_after={DECIMAL}",
+    "creep_killed": rf"player_id={INTEGER} level={INTEGER} bounty={INTEGER} lives_after={DECIMAL}",
+    "wave_income_paid": (
+        rf"player_id={INTEGER} level={INTEGER} upkeep={INTEGER} interest={INTEGER} "
+        rf"gold_centi={INTEGER}->{INTEGER}"
+    ),
+    "game_won": rf"level={INTEGER} lives={DECIMAL} finished_before=false",
+    "creep_removed": rf"level={INTEGER} alive_count={INTEGER} wave_state={INTEGER}",
+}
+
+
+def _record(event, player, level, **values):
+    fields = {
+        "event": f'"{event}"', "player": ("PlayerOne" if player == 1 else "PlayerTwo"), "level": level,
+        "source": '""', "dropped": "FALSE", "creepIndex": 0, "creepCount": 0,
+        "registered": "TRUE", "spawnChild": "FALSE", "aliveAfter": 0,
+        "waveStateAfter": '"Pending"', "livesAfter": 0,
+    }
+    fields.update(values)
+    return "[" + ", ".join(f"{key} |-> {value}" for key, value in fields.items()) + "]"
+
+
+def convert(lines: list[str]) -> list[str]:
+    """Merge the recorder's synchronous removal clusters for WavesTrace.
+
+    This adapter accepts the two-wave victory scenario. Curve damage stays
+    exact in the log checks and each non-final leak becomes one spec life.
+    """
+    records = []
+    spawned = {}
+    removed = {}
+    level = 0
+    lives = INIT_LIVES
+    raw_lives = RAW_INIT_LIVES
+    won = False
+    position = 0
+
+    def peek():
+        return lines[position].partition(" ")[0] if position < len(lines) else None
+
+    def take(event):
+        nonlocal position
+        pattern = f"{event} {SCHEMAS[event]}"
+        match = re.fullmatch(pattern, lines[position]) if position < len(lines) else None
+        if match is None:
+            raise ValueError(f"Waves line {position + 1}: expected {event}")
+        position += 1
+        return match.groups()
+
+    def require(condition, message):
+        if not condition:
+            raise ValueError(f"Waves line {position}: {message}")
+
+    def wave_cleared(wave_level):
+        return all(removed.get((player, wave_level)) == CREEPS_PER_WAVE for player in PLAYERS)
+
+    while position < len(lines):
+        event = peek()
+        require(not won, "unexpected event after victory")
+        if event == "wave_started":
+            player_text, level_text, source = take(event)
+            player, event_level = int(player_text), int(level_text)
+            key = (player, event_level)
+            require(player in PLAYERS and 1 <= event_level <= WAVE_COUNT, "unknown player or wave")
+            require(event_level in (level, level + 1) and key not in spawned, "out-of-order wave start")
+            if event_level != level:
+                require(level == 0 or wave_cleared(level), "next wave started before the previous clear")
+                level = event_level
+            require(source == ("first" if level == 1 else "timer"), "unexpected wave start source")
+            spawned[key] = 0
+            removed[key] = 0
+            records.append(_record(event, player, level, source=f'"{source}"'))
+            continue
+
+        if event == "creep_spawned":
+            player, event_level, index, count = map(int, take(event))
+            key = (player, event_level)
+            require(
+                event_level == level and spawned.get(key) == index < count == CREEPS_PER_WAVE,
+                "spawn index or wave composition mismatch",
+            )
+            spawned[key] += 1
+            records.append(_record(event, player, level, creepIndex=index, creepCount=count))
+            continue
+
+        leak = event == "lives_changed"
+        if leak:
+            amount, before, after = map(Decimal, take(event))
+            require(
+                lives == INIT_LIVES and level == 1 and 0 < after < before == raw_lives and
+                before + amount == after,
+                "inconsistent portal damage or lives transition",
+            )
+            raw_lives, lives = after, lives - 1
+        event = "creep_leaked" if leak else "creep_killed"
+        player_text, level_text, damage_or_bounty, life_text = take(event)
+        player, event_level = int(player_text), int(level_text)
+        key = (player, event_level)
+        require(event_level == level and key in removed, "removal without a wave start")
+        require(
+            all(spawned.get((owner, level)) == CREEPS_PER_WAVE for owner in PLAYERS)
+            and removed[key] < CREEPS_PER_WAVE,
+            "removal without a live spawned creep",
+        )
+        require(Decimal(life_text) == raw_lives, "removal lives disagree with the team")
+        if leak:
+            require(Decimal(damage_or_bounty) == -amount, "leak damage disagrees with the lives change")
+        removed[key] += 1
+        finished = removed[key] == CREEPS_PER_WAVE
+        if finished:
+            owner, income_level, upkeep, interest, before, after = map(int, take("wave_income_paid"))
+            require(
+                (owner, income_level) == key and after - before == 100 * (upkeep + interest),
+                "inconsistent wave income",
+            )
+            if level == WAVE_COUNT and wave_cleared(level):
+                win_level, win_lives = take("game_won")
+                require(int(win_level) == level and Decimal(win_lives) == raw_lives, "invalid victory")
+                won = True
+
+        removed_level, alive_after, state = map(int, take("creep_removed"))
+        require(removed_level == level and state in (2, 3), "invalid wave removal state")
+        # Use the recorded count and state in the replay. TLC verifies that
+        # they agree with the Wave transition.
+        wave_state = "Finished" if state == 3 else "Spawned"
+        records.append(
+            _record(event, player, level, aliveAfter=alive_after, waveStateAfter=f'"{wave_state}"',
+                    livesAfter=lives)
+        )
+
+    require(won and lives == INIT_LIVES - 1, "trace ended without the leak and final-wave victory")
+    return records

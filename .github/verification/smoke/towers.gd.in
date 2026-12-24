@@ -1,0 +1,361 @@
+extends Node
+
+const CHECKSUM_PERIOD_TICKS := 90
+var _current_tick := 0
+var _turn_length := 1
+var _tick_delta := 1.0
+var _timeslot_map: Dictionary
+var _paused_by_host := false
+var _game_host = Host.new()
+var _game_time = GameTime.new()
+var _build_space = BuildSpace.new()
+var _player = Player.new()
+var _creep = Creep.new()
+var _slot_behavior: TowerBehavior
+var _ext_behavior: TowerBehavior
+var _duplicate: BuffType
+var _buff1: BuffType
+var _buff2: BuffType
+var _cleanup_count := 0
+
+func _ready():
+	# Let the trace recorder enter the tree before submitting the first action.
+	run.call_deferred()
+
+func run():
+	add_child(_game_host)
+	Utils.world = self
+	Utils.creep = _creep
+	_creep._uid = 3
+	add_child(_creep)
+	var external := Tower.make(1, _player)
+	external._uid = 2
+	add_child(external)
+	_ext_behavior = TowerBehavior.new(external)
+	add_child(_ext_behavior)
+	_duplicate = BuffType.new("duplicate", -1, 0, false, _ext_behavior)
+	_duplicate.disable_stacking_behavior()
+	_duplicate._is_purgable = false
+	_duplicate._modifier.add_modification(0, 1, 0)
+	_buff2 = BuffType.new("poison", 1, 0, false, _ext_behavior)
+	_buff2._modifier.add_modification(0, 1, 0)
+	_timeslot_map = {
+		0: [{Action.Field.TYPE: Action.Type.BUILD_TOWER, Action.Field.PLAYER_ID: 1,
+			Action.Field.TOWER_ID: 1, Action.Field.POSITION: Vector2.ZERO}],
+		1: [{Action.Field.TYPE: Action.Type.SELL_TOWER, Action.Field.PLAYER_ID: 1,
+			Action.Field.UID: 1}],
+	}
+	var projectile := Projectile.new()
+	projectile.callback = resolve_projectile
+	add_child(projectile)
+	_do_tick()
+	if _creep._buff_list.size() != 2 or _creep._buff_map.size() != 1 or _creep.modifier_total != 2:
+		get_tree().quit(1)
+		return
+	await get_tree().process_frame
+	_do_tick()
+	if _creep._buff_list.size() != 1 or _creep._buff_map.size() != 0 or _creep.modifier_total != 1:
+		get_tree().quit(1)
+		return
+	if _cleanup_count != 2 or _current_tick != 2 or GroupManager.get_by_uid("towers", 1) != null:
+		get_tree().quit(1)
+		return
+	# Remaining buffs are fixture teardown, outside the two recorded ticks.
+	for child in SimBus.get_children():
+		if child.get_script() == SimBus.TRACE_RECORDER_SCRIPT:
+			child.free()
+	print("TOWERS_SCENARIO_COMPLETE")
+	get_tree().quit()
+
+# The match does not end in this scenario.
+func _game_is_stopped_by_game_over() -> bool:
+	return false
+
+func _emit_simulation_stopped():
+	pass
+
+func _execute_action(action: Dictionary):
+	match action[Action.Field.TYPE]:
+		Action.Type.BUILD_TOWER:
+			ActionBuildTower.execute(action, _player, _build_space)
+			var tower: Tower = GroupManager.get_by_uid("towers", 1)
+			_slot_behavior = TowerBehavior.new(tower)
+			add_child(_slot_behavior)
+			var effect := BuffType.new("aura", -1, 0, false, _slot_behavior)
+			effect._modifier.add_modification(0, 1, 0)
+			effect.add_event_on_cleanup(count_cleanup)
+			var aura := Aura.new()
+			aura._caster = tower
+			aura._level = 1
+			aura._aura_effect = effect
+			add_child(aura)
+			var timer := ManualTimer.new()
+			timer.autostart = true
+			timer.one_shot = true
+			timer.timeout.connect(aura._on_manual_timer_timeout)
+			tower.add_child(timer)
+			_buff1 = BuffType.new("slow", 2, 0, false, _slot_behavior)
+			_buff1._modifier.add_modification(0, 1, 0)
+			_buff1.add_event_on_cleanup(count_cleanup)
+			var first := _duplicate.apply(_ext_behavior.get_tower(), _creep, 1)
+			_duplicate.apply(_ext_behavior.get_tower(), _creep, 1)
+			first.remove_buff()
+		Action.Type.SELL_TOWER:
+			ActionSellTower.execute(action, _player, _build_space)
+
+func resolve_projectile():
+	_buff1.apply(_slot_behavior.get_tower(), _creep, 1)
+	_buff2.apply(_ext_behavior.get_tower(), _creep, 1)
+	if not _creep.purge_buff(false):
+		push_error("The projectile could not purge the first debuff")
+	if not _creep.purge_buff(false):
+		push_error("The projectile could not purge the second debuff")
+
+func count_cleanup(_event: Event):
+	_cleanup_count += 1
+
+func _calculate_game_state_checksum() -> PackedByteArray:
+	return str(_current_tick).md5_buffer()
+
+class Host extends Node:
+	@rpc("authority", "call_local", "reliable")
+	func receive_timeslot_checksum(_tick: int, _checksum: PackedByteArray):
+		pass
+
+class GameTime:
+	func update(_delta: float):
+		pass
+
+class Creep extends Unit:
+	func update(_delta: float):
+		pass
+
+class Tower extends Unit:
+	var player: Player
+	var tower_id: int
+
+	static func make(id: int, owner: Player) -> Tower:
+		var result := Tower.new()
+		result.tower_id = id
+		result.player = owner
+		result._uid = 1
+		return result
+
+	func get_id() -> int:
+		return tower_id
+
+	func get_player() -> Player:
+		return player
+
+	func get_family() -> int:
+		return 1
+
+	func get_tier() -> int:
+		return 1
+
+	func get_element() -> Element.enm:
+		return Element.enm.NATURE
+
+	func get_items() -> Array[Item]:
+		return []
+
+	func set_position_wc3_2d(_position: Vector2):
+		pass
+
+	func update(_delta: float):
+		pass
+
+class TowerBehavior extends Node:
+	var tower: Tower
+
+	func _init(owner: Tower):
+		tower = owner
+
+	func get_tower() -> Tower:
+		return tower
+
+class Projectile extends Node:
+	var callback: Callable
+
+	func _ready():
+		add_to_group("projectiles")
+
+	func get_uid() -> int:
+		return 4
+
+	func update(_delta: float):
+		callback.call()
+		queue_free()
+
+class Player:
+	var gold := 100
+	var food := 0
+	var stash := TowerStash.new()
+
+	func get_id() -> int:
+		return 1
+
+	func get_gold() -> float:
+		return gold
+
+	func get_tomes() -> int:
+		return 0
+
+	func get_food() -> int:
+		return food
+
+	func add_food_for_tower(_id: int):
+		food += 1
+
+	func remove_food_for_tower(_id: int):
+		food -= 1
+
+	func spend_gold(amount: float):
+		gold -= int(amount)
+
+	func give_gold(amount: int, _source: Tower, _show: bool, _refund: bool):
+		gold += amount
+
+	func spend_tomes(_amount: int):
+		pass
+
+	func disable_rolling():
+		pass
+
+	func get_tower_stash() -> TowerStash:
+		return stash
+
+class BuildSpace:
+	var occupied := false
+
+	func can_build_at_pos(_player: Player, _pos: Vector2) -> bool:
+		return not occupied
+
+	func set_occupied_by_tower(_tower: Tower, value: bool):
+		occupied = value
+
+class TowerStash:
+	var available := true
+
+	func has_tower(_id: int) -> bool:
+		return available
+
+	func spend_tower(_id: int):
+		available = false
+
+class TowerProperties:
+	static func get_cost(_id: int) -> float:
+		return 25.0
+
+	static func get_tome_cost(_id: int) -> int:
+		return 0
+
+	static func get_sell_price(_id: int) -> int:
+		return 20
+
+class BuildTower:
+	static func enough_resources_for_tower(tower_id: int, player: Player) -> bool:
+		return player.get_gold() >= TowerProperties.get_cost(tower_id)
+
+	static func add_error_about_building_tower(_tower_id: int, _player: Player):
+		push_error("The fixture player cannot afford the tower")
+
+class GroupManager:
+	static func get_by_uid(group_name: String, uid: int) -> Node:
+		for node in Utils.world.get_tree().get_nodes_in_group(group_name):
+			if node.get_uid() == uid:
+				return node
+		return null
+
+func fixture_get_creep_list() -> Array[Creep]:
+	return [_creep]
+
+func fixture_get_tower_list() -> Array[Tower]:
+	var result: Array[Tower] = []
+	result.assign(get_tree().get_nodes_in_group("towers"))
+	Utils.sort_objects_for_multiplayer(result)
+	return result
+
+class UidMaxTracker:
+	enum Type { UNIT, MANUAL_TIMER }
+	static var timer_uid := 0
+
+	static func get_uid_max_and_increment(_type: Type) -> int:
+		timer_uid += 1
+		return timer_uid
+
+	static func get_uid_max(_type: Type) -> int:
+		return 3
+
+class Constants:
+	const TILE_SIZE := Vector2i(64, 32)
+
+class VectorUtils:
+	static func snap_canvas_pos_to_buildable_pos(pos: Vector2) -> Vector2:
+		return pos
+
+	static func canvas_to_wc3_2d(pos: Vector2) -> Vector2:
+		return pos
+
+class Effect:
+	const Z_INDEX_BELOW_TOWERS := 0
+
+	static func create_simple_at_unit(_path, _unit, _part) -> int:
+		return 0
+
+	static func create_simple_at_unit_attached(_path, _unit, _part, _z) -> int:
+		return 0
+
+	static func set_auto_destroy_enabled(_id, _enabled):
+		pass
+
+	static func set_scale(_id, _scale):
+		pass
+
+	static func set_color(_id, _color):
+		pass
+
+	static func set_z_index(_id, _index):
+		pass
+
+	static func destroy_effect(_id):
+		pass
+
+class EventBus:
+	class Events:
+		signal built_a_tower()
+
+	static var built_a_tower: Signal = Events.new().built_a_tower
+
+class CombatLog:
+	static func log_buff_apply(_caster: Unit, _target: Unit, _buff: Buff):
+		pass
+
+class Element:
+	enum enm { NATURE }
+
+	static func get_color(_element: enm) -> Color:
+		return Color.GREEN
+
+class Modification:
+	var type: int
+	var value_base: float
+	var level_add: float
+
+	func _init(property: int, base: float, growth: float):
+		type = property
+		value_base = base
+		level_add = growth
+
+class TargetType:
+	pass
+
+class Autocast:
+	pass
+
+class Item:
+	func drop():
+		pass
+
+	func fly_to_stash(_delay: float):
+		pass

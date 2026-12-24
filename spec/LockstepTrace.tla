@@ -17,24 +17,15 @@
 (* Each trace step either consumes one log line by running the Lockstep    *)
 (* action that line records, with assertions on the successor state the    *)
 (* line implies, or it is a silent step for work the log does not record   *)
-(* (see the deviations below). Validation succeeds when TLC, searching     *)
-(* depth-first, finds a behavior that consumes every line and then         *)
-(* stutters in the done step. A behavior that stops before the last line   *)
-(* deadlocks, and TLC reports that deadlock as the validation failure;     *)
-(* there is no counterexample trace to read in that case, the diagnosis    *)
-(* is the last line consumed and the state it stopped in.                  *)
+(* (see the deviations below). TLC checks for deadlock before all lines    *)
+(* have been consumed. ln counts consumed lines, so the next line to       *)
+(* inspect on deadlock is ln + 1.                                         *)
 (*                                                                         *)
-(* Deviations between the log and the design spec, enumerated in plain     *)
-(* words from the code (src/game_scene/trace_recorder.gd, sim_bus.gd,      *)
-(* game_host.gd, game_client.gd):                                          *)
-(*                                                                         *)
-(* The log carries no action identifier. Actions have no sequence or       *)
-(* deduplication id in the game either, so preprocessing assigns each      *)
-(* appended or dropped action the next free identifier in log order, and   *)
-(* this module carries that assignment in its nextId variable. Two log     *)
-(* lines that swap two actions therefore validate against a different      *)
-(* sealed order than the game executed, which is exactly what the          *)
-(* negative config in this slice checks.                                   *)
+(* See src/singletons/{trace_recorder,sim_bus}.gd and                       *)
+(* src/game_scene/{game_host,game_client}.gd. The game logs no unique      *)
+(* action id. nextId numbers submissions (including drops) in log order.   *)
+(* Their numeric types can therefore be looked up by id without changing  *)
+(* the design spec. Identical player/type pairs remain indistinguishable.  *)
 (*                                                                         *)
 (* The log carries only the numeric action type. Every type maps to the    *)
 (* Normal kind of the design spec here, because the one type with a        *)
@@ -100,7 +91,7 @@ ASSUME TraceClient # OtherClient
 
 VARIABLES
     ln,      \* number of log lines consumed so far
-    nextId   \* next sequential action identifier assigned in preprocessing
+    nextId   \* next sequential action identifier in submission order
 
 traceVars == <<hostRunning, hostTick, inProgress, sealedTicks, sealed,
                sendQueue, clientTick, buffered, lastReceived, applied,
@@ -119,23 +110,23 @@ Line == Trace[ln + 1]
 AtEvent(ev) == ln < Len(Trace) /\ Line.event = ev
 
 \* The shared body of the two action lines: the line names the host
-\* tick and the in-progress slot length at receipt, the design spec's
-\* submit step runs with the next sequential identifier, and the
-\* identifier and the line counter both advance.
+\* tick at receipt, the design spec's submit step runs with the next
+\* sequential identifier, and the identifier and the line counter
+\* both advance. Each action line checks the slot length on its own,
+\* because the two lines log it at different moments.
 SubmitLine ==
     /\ Line.tick = hostTick
-    /\ Line.slotLength = Len(inProgress)
     /\ Submit(Line.player, nextId, "Normal")
     /\ nextId' = nextId + 1
     /\ ln' = ln + 1
 
-\* The actions a log line names, as a sequence of player and numeric type
-\* pairs, match a spec action sequence when they have the same length and
-\* every entry names the action's player; every numeric type maps to the
-\* Normal kind, per the header.
+Submissions == SelectSeq(Trace, LAMBDA r : r.event \in {"action_appended", "action_dropped"})
+
 ActionsMatch(specSeq, lineSeq) ==
     /\ Len(specSeq) = Len(lineSeq)
-    /\ \A i \in 1..Len(specSeq) : specSeq[i].player = lineSeq[i].player
+    /\ \A i \in 1..Len(specSeq) :
+           /\ specSeq[i].player = lineSeq[i].player
+           /\ Submissions[specSeq[i].id].actionType = lineSeq[i].type
 
 \* The traced client's last tick was stopped by game over, and whether
 \* the log line for that is already consumed.
@@ -149,19 +140,25 @@ TraceInit ==
     /\ nextId = 1
 
 \* A client action reaches the host while it runs and is appended to the
-\* in-progress slot. The line's slot length is the slot size before the
+\* in-progress slot. The host appends the action first and emits the
+\* line after, so the line's slot length is the slot size after the
 \* append, and its tick is the host tick at receipt.
 IsActionAppended ==
     /\ AtEvent("action_appended")
+    /\ hostRunning
+    /\ Line.slotLength = Len(inProgress) + 1
     /\ SubmitLine
 
 \* A client action reaches the host while it waits for lagging players
 \* and is silently dropped. The line also carries the waiting host state
 \* value, which is 1 in the game's host state enumeration, the running
-\* value being 0.
+\* value being 0. A dropped action is not appended, so the line's slot
+\* length is the slot size as it stands.
 IsActionDropped ==
     /\ AtEvent("action_dropped")
+    /\ ~hostRunning
     /\ Line.hostState = 1
+    /\ Line.slotLength = Len(inProgress)
     /\ SubmitLine
 
 \* The host changes state: the running value 0 runs the design spec's
@@ -182,6 +179,7 @@ IsHostStateChanged ==
 \* and the tick advance together.
 IsTimeslotSealed ==
     /\ AtEvent("timeslot_sealed")
+    /\ IsTurnTick(hostTick)
     /\ Line.tick = hostTick
     /\ Line.count = Len(inProgress)
     /\ ActionsMatch(inProgress, Line.actions)
@@ -379,8 +377,8 @@ TraceTypeOK ==
 (***************************************************************************)
 SampleTrace ==
     << [event |-> "host_state_changed", tick |-> 0, player |-> TraceClient, actionType |-> 0, slotLength |-> 0, hostState |-> 0, count |-> 0, actions |-> <<>>, batch |-> {}, paused |-> FALSE],
-       [event |-> "action_appended", tick |-> 0, player |-> TraceClient, actionType |-> 5, slotLength |-> 0, hostState |-> 0, count |-> 0, actions |-> <<>>, batch |-> {}, paused |-> FALSE],
-       [event |-> "action_appended", tick |-> 0, player |-> OtherClient, actionType |-> 2, slotLength |-> 1, hostState |-> 0, count |-> 0, actions |-> <<>>, batch |-> {}, paused |-> FALSE],
+       [event |-> "action_appended", tick |-> 0, player |-> TraceClient, actionType |-> 5, slotLength |-> 1, hostState |-> 0, count |-> 0, actions |-> <<>>, batch |-> {}, paused |-> FALSE],
+       [event |-> "action_appended", tick |-> 0, player |-> OtherClient, actionType |-> 2, slotLength |-> 2, hostState |-> 0, count |-> 0, actions |-> <<>>, batch |-> {}, paused |-> FALSE],
        [event |-> "timeslot_sealed", tick |-> 0, player |-> TraceClient, actionType |-> 0, slotLength |-> 0, hostState |-> 0, count |-> 2, actions |-> <<[player |-> TraceClient, type |-> 5], [player |-> OtherClient, type |-> 2]>>, batch |-> {}, paused |-> FALSE],
        [event |-> "timeslots_delivered", tick |-> 1, player |-> TraceClient, actionType |-> 0, slotLength |-> 0, hostState |-> 0, count |-> 0, actions |-> <<>>, batch |-> {0}, paused |-> FALSE],
        [event |-> "timeslots_received", tick |-> 0, player |-> TraceClient, actionType |-> 0, slotLength |-> 0, hostState |-> 0, count |-> 0, actions |-> <<>>, batch |-> {0}, paused |-> FALSE],

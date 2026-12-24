@@ -1,0 +1,6 @@
+# These two hooks are unused because the fixture registers no nested auras or range handlers.
+func _add_aura(_aura_id: int, _owner: Object):
+	assert(false)
+
+func _add_event_handler_unit_comes_in_range(_handler: Callable, _radius: float, _target_type: TargetType):
+	assert(false)
