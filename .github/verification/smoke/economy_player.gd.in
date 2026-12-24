@@ -1,0 +1,20 @@
+class Player extends Node:
+	signal roll_was_disabled()
+	signal wave_finished(level: int)
+	signal element_level_changed()
+
+	var _gold_centi: int = 15000
+	var _gold_farmed_centi: int = 0
+	var _tomes: int = 29
+	var _food: int = 0
+	var _food_cap: int = 6
+	var _income_rate: float = 1.0
+	var _interest_rate: float = 0.05
+	var _id: int = 1
+	var _max_element_level_bonus: int = 0
+	var _element_level_map: Dictionary = {Element.enm.NATURE: 0}
+	var _tower_stash: TowerStash
+	var _builder := Builder.new()
+
+	func display_floating_text(_text, _unit, _color): pass
+	func _add_message_about_rolled_towers(_towers): pass
