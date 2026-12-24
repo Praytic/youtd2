@@ -1,0 +1,13 @@
+extends Node
+
+
+func add_ui_error(_player, _message):
+	pass
+
+
+func add_object_to_world(tower: Node):
+	add_child(tower)
+
+
+func format_float(amount: float, digits: int) -> String:
+	return String.num(amount, digits)
