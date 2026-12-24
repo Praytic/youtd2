@@ -76,7 +76,20 @@ Download the family artifact, such as `economy-<sha>`, for `sim_trace.log`, the 
 
 ### Nightly release
 
-Publishing stays off until the repository variable `YOUTD2_NIGHTLY_RELEASES` is `true`. Review the runtime scope before enabling it. The secret `RCLONE_GDRIVE_CONF` must contain a plain rclone configuration for `gdrive:assets`. Only use assets and client configuration approved for distribution. The build fetches the pinned engine, templates and WebRTC extension.
+Every scheduled run on main plays a full match after the six verification jobs pass. It needs the `RCLONE_GDRIVE_CONF` secret for `gdrive:assets`, even when publishing is off. Pull requests never load these assets. Use only assets and client settings approved for distribution. The game expects a `key,value` header and three client settings in `assets/secrets/secrets.csv`.
+
+The runner opens the title screen in a temporary copy and starts a single-player game in Build mode on Beginner. It uses seed 42973 and the full 120-wave setting. The game starts its own PlaytestBot with random items. The driver checks that the bot built towers, selects a builder and votes to start. A loss can end the match early. A win requires the final wave. A timeout or missing result fails the run.
+
+Python checks each event, including turn delivery and execution, checksum results, income and portal damage. TLC replays wave starts, spawns, removals, payouts and the outcome against [PlaytestTrace](playtest/PlaytestTrace.tla). This replay checks wave accounting. It does not model every item, spell or multiplayer interaction.
+
+The `playtest-<sha>` artifact keeps the trace, event counts, engine diagnostics and TLC replay for seven days. `lines.json` maps each replay record to its line in `sim_trace.log`. A failed run can leave partial results. To repeat the match on Linux with the assets in place, use Godot 4.3 and a new output directory outside the checkout.
+
+```sh
+python3 -B .github/verification/playtest.py --godot /path/to/godot \
+  --jar "$TLA2TOOLS_JAR" --output ../fresh-playtest
+```
+
+Publishing stays off until the repository variable `YOUTD2_NIGHTLY_RELEASES` is `true`. A failed playtest blocks export and publication. The build fetches the pinned engine, templates and WebRTC extension.
 
 After verification, the scheduled run identifies a candidate by its main commit and asset digest. An existing public release for that candidate skips export. The package job checks the Windows, Linux, macOS and web archives. The publish job checks their hashes and the current main revision before publishing a nightly prerelease. An interrupted draft can be retried.
 

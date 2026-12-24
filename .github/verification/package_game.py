@@ -109,7 +109,13 @@ def find_webrtc(project):
 def check_client_config(project):
     # This CSV ships inside the PCK, so allow only the game's three client settings.
     with (project / CLIENT_CONFIG).open(encoding="utf-8-sig", newline="") as stream:
-        rows = list(csv.reader(stream, strict=True))
+        reader = csv.reader(stream, strict=True)
+        # UtilsStatic.load_csv skips the first row. A headerless file loses
+        # its first client setting when the game starts.
+        header = next(reader, [])
+        if [cell.strip().lower() for cell in header] != ["key", "value"]:
+            raise PackageError("Invalid client configuration CSV header")
+        rows = list(reader)
     if (len(rows) != len(CLIENT_CONFIG_KEYS)
             or any(len(row) != 2 or not row[1].strip() for row in rows)
             or {row[0] for row in rows} != CLIENT_CONFIG_KEYS):
@@ -257,7 +263,11 @@ def package_game(godot, project, output):
     version = run_godot(godot, project, "version check", "--version")
     if not re.match(rb"^4\.3(?:\.\d+)?\.stable\b", version):
         raise PackageError("Godot 4.3 stable is required")
-    run_godot(godot, project, "asset import", "--headless", "--path", str(project), "--import")
+    try:
+        run_godot(godot, project, "asset import", "--headless", "--path", str(project), "--import")
+    except PackageError:
+        # A fresh editor import can load scenes before their textures exist.
+        run_godot(godot, project, "asset reimport", "--headless", "--path", str(project), "--import")
 
     output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(prefix=".youtd2-package-", dir=output.parent) as staging:

@@ -38,7 +38,7 @@ class PackageGameTest(unittest.TestCase):
         for name in package_game.INPUTS:
             self.write(self.project, name, b"fixture")
         self.write(self.project, package_game.CLIENT_CONFIG,
-                   b"socket.server_key,public\nice.username,public\nice.credential,public\n")
+                   b"key,value\nsocket.server_key,public\nice.username,public\nice.credential,public\n")
         extension = self.project / "webrtc" / "addons" / "webrtc"
         self.write(extension, "webrtc.gdextension", DESCRIPTOR.encode())
         self.write(extension, "lib/webrtc.so", b"\x7fELF")
@@ -134,6 +134,12 @@ class PackageGameTest(unittest.TestCase):
         with self.assertRaisesRegex(package_game.PackageError, "Unsafe entry"):
             self.package(runner)
         self.assertFalse(self.output.exists())
+
+    def test_requires_title_row_consumed_by_game(self):
+        path = self.project / package_game.CLIENT_CONFIG
+        path.write_bytes(path.read_bytes().split(b"\n", 1)[1])
+        with self.assertRaisesRegex(package_game.PackageError, "CSV header"):
+            self.package(self.fake_godot)
 
     def test_rejects_unexpected_client_config_keys_without_logging_values(self):
         config = self.project / package_game.CLIENT_CONFIG

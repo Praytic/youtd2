@@ -1,0 +1,12 @@
+[application]
+config/trace_logging=true
+config/run_auto_playtest_bot=true
+config/update_ticks_per_physics_tick=10
+config/enable_online_multiplayer=false
+
+[autoload]
+NightlyDriver="*res://nightly_driver.gd"
+
+[debug]
+settings/stdout/verbose_stdout=false
+settings/stdout/print_fps=false

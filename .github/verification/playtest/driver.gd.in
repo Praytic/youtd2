@@ -1,0 +1,50 @@
+extends Node
+
+# Loaded only in the temporary nightly project. Exercise the normal scene
+# transition, builder selection and ready vote. GameScene starts PlaytestBot.
+const SEED_VALUE := 42973
+
+func _ready():
+	start.call_deferred()
+
+func start():
+	var title := get_tree().current_scene as TitleScreen
+	if not title or not Config.run_auto_playtest_bot():
+		get_tree().quit(1)
+		return
+	seed(SEED_VALUE)
+	Globals.local_rng.seed = SEED_VALUE
+	Settings.set_setting(Settings.ENABLE_SFX, false)
+	SimBus.local_game_outcome_observed.connect(finish)
+	title.start_game(PlayerMode.enm.SINGLEPLAYER, Constants.WAVE_COUNT_FULL,
+		GameMode.enm.BUILD, Difficulty.enm.BEGINNER, TeamMode.enm.ONE_PLAYER_PER_TEAM,
+		SEED_VALUE, Globals.ConnectionType.ENET, [multiplayer.get_unique_id()], {})
+	while not get_tree().current_scene is GameScene:
+		await get_tree().process_frame
+	var game := get_tree().current_scene as GameScene
+	var towers := PlaytestBot.built_tower_list
+	if towers.is_empty() or not towers.all(func(t): return is_instance_valid(t) and t.is_inside_tree()):
+		get_tree().quit(1)
+		return
+	print("PLAYTEST_STARTED seed=%d towers=%d waves=%d" % [SEED_VALUE, towers.size(), Globals.get_wave_count()])
+	if not game._game_client._received_any_timeslots:
+		await game._game_client.received_first_timeslot
+	game._builder_menu._on_generic_button_pressed(1)
+	await EventBus.player_selected_builder
+	EventBus.player_requested_start_game.emit()
+
+func finish(_player: int, _team: int, outcome: String, finished: bool, neverending: bool):
+	if not finished or neverending:
+		get_tree().quit(1)
+		return
+	# Let the current host batch and synchronous loss cleanup finish. Use
+	# the same teardown as a player returning to the title screen.
+	return_to_title.call_deferred(outcome)
+
+func return_to_title(outcome: String):
+	EventBus.player_requested_quit_to_title.emit()
+	while not get_tree().current_scene is TitleScreen:
+		await get_tree().process_frame
+	await get_tree().process_frame
+	print("PLAYTEST_FINISHED outcome=%s" % outcome)
+	get_tree().quit()
