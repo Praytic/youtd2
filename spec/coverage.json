@@ -691,5 +691,10 @@
     "unit/iterate",
     "unit/selection_indicator"
   ],
-  "rationales": {}
+  "rationales": {
+    "src/game_scene/game_scene.gd": {
+      "sha256": "be70826d0b8a2dbe7540142fbf9cb0621fa2bebfaac3b4226a259c6cb5401ddd",
+      "reason": "Adds a hook which runs the item stash scroll test only when config/run_test_item_stash_scroll is enabled. The normal Session flow is unchanged."
+    }
+  }
 }
