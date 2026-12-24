@@ -1,14 +1,12 @@
 @tool
 class_name ItemStashMenu extends PanelContainer
 
-
 # NOTE: these are visible counts, not total possible counts
 # NOTE: set min row count to 6 to have one row extra at
 # startup. Otherwise item stash would go from having no
 # scroll bar to having a scroll bar which is weird behavior.
 const MIN_ROW_COUNT: int = 6
 const COLUMN_COUNT: int = 6
-
 
 # This UI element displays items which are currently in the
 # item stash.
@@ -17,11 +15,9 @@ const COLUMN_COUNT: int = 6
 @export var _background_grid: GridContainer
 @export var _item_grid: GridContainer
 @export var _item_scroll_container: ScrollContainer
-
 @export var _backpacker_recipes: GridContainer
 @export var _horadric_item_container_panel: ItemContainerPanel
 @export var _transmute_button: Button
-
 @export var _horadric_cube_avg_item_level_label: Label
 @export var _lock_filter_button: Button
 
@@ -29,37 +25,39 @@ const COLUMN_COUNT: int = 6
 ### Code starts here  ###
 #########################
 
+
 # NOTE: the background buttons are also added while the scene is open in editor, to check how it looks visually.
 func _ready():
 	var min_slot_count: int = MIN_ROW_COUNT * COLUMN_COUNT
-	
+
 	for i in range(0, min_slot_count):
 		var slot_button: Button = _make_slot_button()
 		slot_button.modulate = Color.WHITE
 		_background_grid.add_child(slot_button)
-	
+
 	if Engine.is_editor_hint():
 		return
-	
+
 	var recipe_buttons: Array[Node] = get_tree().get_nodes_in_group("recipe_buttons")
 	for node in recipe_buttons:
 		var recipe_button: RecipeButton = node as RecipeButton
 		var recipe: HoradricCube.Recipe = recipe_button.recipe
 		recipe_button.pressed.connect(_on_recipe_button_pressed.bind(recipe))
-		
+
 #		NOTE: recipe buttons start out disabled until items
 #		are added to item stash
 		recipe_button.disabled = true
-	
+
 
 #########################
 ###       Public      ###
 #########################
 
+
 func connect_to_local_player(local_player: Player):
 	var horadric_stash: ItemContainer = local_player.get_horadric_stash()
 	_horadric_item_container_panel.set_item_container(horadric_stash)
-	
+
 	horadric_stash.items_changed.connect(_on_horadric_stash_items_changed)
 	_on_horadric_stash_items_changed()
 
@@ -74,12 +72,13 @@ func connect_to_local_player(local_player: Player):
 ###      Private      ###
 #########################
 
+
 func _make_slot_button() -> EmptyUnitButton:
 	var button: Button = EmptyUnitButton.make()
 	button.custom_minimum_size = Constants.ITEM_BUTTON_SIZE
 	button.pressed.connect(_on_slot_button_pressed.bind(button))
 	button.modulate = Color.TRANSPARENT
-	
+
 	return button
 
 
@@ -91,7 +90,7 @@ func _make_item_button(item: Item) -> ItemButton:
 	item_button.right_clicked.connect(_on_item_button_right_clicked.bind(item_button))
 	item_button.ctrl_right_clicked.connect(_on_item_button_ctrl_right_clicked.bind(item_button))
 	item_button.horadric_lock_changed.connect(_on_item_button_horadric_lock_changed)
-	
+
 	return item_button
 
 
@@ -99,9 +98,9 @@ func _get_filter_is_none() -> bool:
 	var rarity_filter: Array[Rarity.enm] = _rarity_filter.get_filter()
 	var item_type_filter: Array = _item_type_filter_container.get_filter()
 	var lock_filter: bool = _lock_filter_button.is_pressed()
-	
+
 	var filter_is_none: bool = rarity_filter.size() == Rarity.get_list().size() \
-	 && item_type_filter.size() == ItemType.get_list().size() && \
+	&& item_type_filter.size() == ItemType.get_list().size() && \
 	!lock_filter
 
 	return filter_is_none
@@ -113,21 +112,15 @@ func _load_current_filter():
 	if filter_is_none:
 		for child in _item_grid.get_children():
 			child.show()
-		
-		return
 
-#	NOTE: reset scroll position when a filter is defined. If
-#	this is not done, a player may scroll down, turn on a
-#	filter and then see empty stash even though there are
-#	items at the beginning, before visible scrolled area.
-	Utils.reset_scroll_container(_item_scroll_container)
+		return
 
 #	Show/hide item buttons depending on whether they match
 #	current filter
 	var rarity_filter: Array[Rarity.enm] = _rarity_filter.get_filter()
 	var item_type_filter: Array = _item_type_filter_container.get_filter()
 	var lock_filter: bool = _lock_filter_button.is_pressed()
-	
+
 #	When there's a filter, hide all empty slots and show
 #	item buttons which match the filter
 	for child in _item_grid.get_children():
@@ -145,14 +138,28 @@ func _load_current_filter():
 		var rarity: Rarity.enm = item.get_rarity()
 		var item_type: ItemType.enm = item.get_item_type()
 		var lock_enabled: bool = item.get_horadric_lock_is_enabled()
-		
+
 		var rarity_match: bool = rarity_filter.has(rarity) || rarity_filter.is_empty()
 		var item_type_match: bool = item_type_filter.has(item_type) || item_type_filter.is_empty()
 		var lock_match: bool = lock_enabled || !lock_filter
-		
+
 		var filter_match: bool = rarity_match && item_type_match && lock_match
 
 		button.visible = filter_match
+
+
+# NOTE: reset scroll position when a filter is defined. If
+# this is not done, a player may scroll down, turn on a
+# filter and then see empty stash even though there are
+# items at the beginning, before visible scrolled area. Do
+# not reset when items change, so that the list doesn't jump
+# to the top when player gets a new item.
+func _on_filter_changed():
+	if !_get_filter_is_none():
+		Utils.reset_scroll_container(_item_scroll_container)
+
+	_load_current_filter()
+	_update_autofill_buttons()
 
 
 # Enable/disable autofill buttons based on which items are
@@ -160,7 +167,7 @@ func _load_current_filter():
 func _update_autofill_buttons():
 	var recipe_buttons: Array[Node] = get_tree().get_nodes_in_group("recipe_buttons")
 	var visible_items_in_item_stash: Array[Item] = _get_visible_item_list()
-	
+
 	var local_player: Player = PlayerManager.get_local_player()
 	var horadric_stash: ItemContainer = local_player.get_horadric_stash()
 	var items_in_horadric_stash: Array[Item] = horadric_stash.get_item_list()
@@ -173,18 +180,18 @@ func _update_autofill_buttons():
 		var recipe_button: RecipeButton = node as RecipeButton
 		var recipe: HoradricCube.Recipe = recipe_button.recipe
 		var autofill_is_possible: bool = HoradricCube.has_recipe_ingredients(recipe, available_items)
-		
+
 		recipe_button.disabled = !autofill_is_possible
 
 
 func _get_visible_item_list() -> Array[Item]:
 	var list: Array[Item] = []
-	
+
 	var item_button_list: Array = _item_grid.get_children()
 	for item_button in item_button_list:
 		if item_button.visible:
 			var item: Item = item_button.get_item()
-			
+
 			if item != null:
 				list.append(item)
 
@@ -195,23 +202,24 @@ func _set_horadric_cube_average_level():
 	var local_player: Player = PlayerManager.get_local_player()
 	var horadric_stash: ItemContainer = local_player.get_horadric_stash()
 	var items_in_horadric_stash: Array[Item] = horadric_stash.get_item_list()
-	
+
 	var avg_level: int = HoradricCube._get_average_ingredient_level(items_in_horadric_stash)
-	
-	var text: String = tr("ITEM_STASH_AVG_LEVEL").format({AVG_LEVEL = avg_level})
+
+	var text: String = tr("ITEM_STASH_AVG_LEVEL").format({ AVG_LEVEL = avg_level })
 
 	_horadric_cube_avg_item_level_label.text = text
-	
+
 
 #########################
 ###     Callbacks     ###
 #########################
 
+
 func _on_local_player_selected_builder():
 	var local_player: Player = PlayerManager.get_local_player()
 	var builder: Builder = local_player.get_builder()
 	var builder_adds_extra_recipes: bool = builder.get_adds_extra_recipes()
-	
+
 	if builder_adds_extra_recipes:
 		_backpacker_recipes.show()
 
@@ -255,13 +263,11 @@ func _on_close_button_pressed():
 
 
 func _on_rarity_filter_filter_changed():
-	_load_current_filter()
-	_update_autofill_buttons()
+	_on_filter_changed()
 
 
 func _on_item_type_filter_container_filter_changed():
-	_load_current_filter()
-	_update_autofill_buttons()
+	_on_filter_changed()
 
 
 # NOTE: need to update recipe buttons when an item locked
@@ -279,7 +285,7 @@ func _on_item_stash_changed():
 	var local_player: Player = PlayerManager.get_local_player()
 	var item_stash: ItemContainer = local_player.get_item_stash()
 	var highest_index: int = item_stash.get_highest_index()
-	
+
 #	Add new rows to give the player space to organize items.
 #	The amount of rows depends on the highest occupied
 #	index, not total item count because item stash can have
@@ -296,11 +302,11 @@ func _on_item_stash_changed():
 			var slot_button: EmptyUnitButton = _make_slot_button()
 			slot_button.modulate = Color.WHITE
 			_background_grid.add_child(slot_button)
-		
+
 		while _item_grid.get_child_count() < required_slot_count:
 			var item_button: ItemButton = _make_item_button(null)
 			_item_grid.add_child(item_button)
-	
+
 	var item_button_list: Array = _item_grid.get_children()
 	for item_button in item_button_list:
 		var index: int = item_button.get_index()
@@ -316,7 +322,7 @@ func _on_horadric_stash_items_changed():
 	var local_player: Player = PlayerManager.get_local_player()
 	var horadric_stash: ItemContainer = local_player.get_horadric_stash()
 	var item_list: Array[Item] = horadric_stash.get_item_list()
-	
+
 	var can_transmute: bool = HoradricCube.can_transmute(local_player, item_list)
 	_transmute_button.set_disabled(!can_transmute)
 
@@ -340,7 +346,7 @@ func _on_horadric_stash_items_changed():
 # wrong place.
 func _on_item_grid_gui_input(event):
 	var left_click: bool = event.is_action_released("left_click")
-	
+
 	if left_click:
 		var filter_is_none: bool = _get_filter_is_none()
 
@@ -358,5 +364,4 @@ func _on_sort_button_pressed():
 
 
 func _on_lock_filter_button_toggled(_toggled_on: bool):
-	_load_current_filter()
-	_update_autofill_buttons()
+	_on_filter_changed()

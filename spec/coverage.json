@@ -694,8 +694,8 @@
   ],
   "rationales": {
     "src/game_scene/game_scene.gd": {
-      "sha256": "f32523bc532da599346dd9ee2d3a8f8500c3b99cbeeacde9dec88721f31e1032",
-      "reason": "Connects the local player to the creep path indicator and forwards the selected unit to it. The indicator only draws local UI, so Session behavior is unchanged."
+      "sha256": "fe16477e40edbaee0dcbfbd9496fa857176234fa8a7fc48d7708a14ded929267",
+      "reason": "The creep path indicator only draws local UI. The item stash scroll test runs only when config/run_test_item_stash_scroll is enabled. Normal Session behavior is unchanged."
     }
   }
 }

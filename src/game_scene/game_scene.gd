@@ -1,6 +1,5 @@
 class_name GameScene extends Node
 
-
 @export var _game_menu: Control
 @export var _hud: HUD
 @export var _map_small: Map
@@ -30,14 +29,14 @@ class_name GameScene extends Node
 var _ui_input_is_enabled: bool = false
 var _map: Map = null
 
-
 #########################
 ###     Built-in      ###
 #########################
 
+
 func _ready():
 	print_verbose("GameScene has loaded.")
-	
+
 	Globals.reset()
 	PlayerManager.reset()
 	GroupManager.reset()
@@ -57,9 +56,9 @@ func _ready():
 			_map = map_big
 			_map_small.get_parent().remove_child(_map_small)
 			_map_small.queue_free()
-	
+
 	Globals._map = _map
-	
+
 	var camera_limits_polygon: Polygon2D = _map.get_camera_limits()
 	_camera_controller.set_camera_limits(camera_limits_polygon)
 
@@ -67,7 +66,7 @@ func _ready():
 	Globals.set_update_ticks_per_physics_tick(default_update_ticks_per_physics_tick)
 
 	_hud.set_game_start_timer(_game_start_timer)
-	
+
 	EventBus.player_requested_help.connect(_on_player_requested_help)
 	EventBus.player_requested_quit_to_title.connect(_on_player_requested_quit_to_title)
 	EventBus.player_selected_builder.connect(_on_player_selected_builder)
@@ -87,13 +86,13 @@ func _ready():
 	EventBus.player_shift_right_clicked_item.connect(_on_player_shift_right_clicked_item)
 	EventBus.player_clicked_tower_buff_group.connect(_on_player_clicked_tower_buff_group)
 	EventBus.player_requested_to_sort_item_stash.connect(_on_player_requested_to_sort_item_stash)
-	
+
 	_select_unit.selected_unit_changed.connect(_on_selected_unit_changed)
 
 # 	NOTE: this is where normal gameplay starts
 	Settings.changed.connect(_on_settings_changed)
 	_on_settings_changed()
-	
+
 #	NOTE: load game settings which were selected during TitleScreen. They are passed via Globals.
 	var origin_seed: int = Globals.get_origin_seed()
 	var game_mode: GameMode.enm = Globals.get_game_mode()
@@ -114,21 +113,21 @@ func _ready():
 	_tutorial_controller.connect_to_local_player(local_player)
 	_hud.connect_to_local_player(local_player)
 	_creep_path_indicator.connect_to_local_player(local_player)
-	
+
 	var player_list: Array[Player] = PlayerManager.get_player_list()
 
 	for player in player_list:
 		player.voted_ready.connect(_on_player_voted_ready)
-	
+
 	for player in player_list:
 		var buildable_cells: Array[Vector2i] = _map.get_buildable_cells(player)
 		_build_space.set_buildable_cells(player, buildable_cells)
-	
+
 	if game_mode == GameMode.enm.BUILD:
 		for player in player_list:
 			var tower_stash: TowerStash = player.get_tower_stash()
 			tower_stash.add_all_towers()
-	
+
 	for player in player_list:
 		player.generate_waves()
 
@@ -144,15 +143,15 @@ func _ready():
 	_check_nodes_mapped_to_players()
 
 	_camera.position = _get_camera_origin_pos()
-	
+
 #	NOTE: when game initially starts, we need to wait a bit for client-host connection to be established. Until that point, show shadows to block input and indicate that input is not possible.
 	_builder_menu.show()
 	_shadow_above_builder_menu.show()
 	_set_ui_input_enabled(false)
-	
+
 #	NOTE: 515 is Lesser Iron Defender, average placeholder looking tower
 	_range_checker.set_tower(515)
-	
+
 #	NOTE: tower tests need to run after everything else has
 #	been initialized
 	if Config.run_test_towers_tool():
@@ -173,6 +172,9 @@ func _ready():
 	if Config.run_test_item_drop_chances():
 		TestItemDropChances.run()
 
+	if Config.run_test_item_stash_scroll():
+		TestItemStashScroll.run(_hud, local_player)
+
 
 func _unhandled_input(event: InputEvent):
 	var enter_pressed: bool = event.is_action_released("ui_text_newline")
@@ -185,13 +187,13 @@ func _unhandled_input(event: InputEvent):
 	var selected_unit: Unit = _select_unit.get_selected_unit()
 	var local_player: Player = PlayerManager.get_local_player()
 	var editing_chat: bool = _hud.editing_chat()
-	
+
 	if !_ui_input_is_enabled:
 		if cancel_pressed:
 			_toggle_game_menu()
-		
+
 		return
-	
+
 	if slash_pressed && !editing_chat:
 #		NOTE: when "/" is pressed, automatically open chat
 #		and enter the slash in chat. This makes it
@@ -248,6 +250,7 @@ func _unhandled_input(event: InputEvent):
 ###       Public      ###
 #########################
 
+
 func get_build_space() -> BuildSpace:
 	return _build_space
 
@@ -256,19 +259,20 @@ func get_build_space() -> BuildSpace:
 ###      Private      ###
 #########################
 
+
 # Disables/enables all input (except builder menu)
 func _set_ui_input_enabled(enabled: bool):
 	_shadow_below_builder_menu.visible = !enabled
-	
+
 	_ui_input_is_enabled = enabled
 	_camera_controller.set_any_input_enabled(enabled)
-	
+
 	var hud_process_mode: ProcessMode
 	if enabled:
 		hud_process_mode = ProcessMode.PROCESS_MODE_PAUSABLE
 	else:
 		hud_process_mode = ProcessMode.PROCESS_MODE_DISABLED
-		
+
 	_hud.set_process_mode(hud_process_mode)
 
 
@@ -293,7 +297,7 @@ func _setup_players():
 	peer_id_list.assign(Globals.get_game_peer_id_list())
 
 	print_verbose("[desync-debug] _setup_players peer_id_list=%s (local peer %d)" % [str(peer_id_list), multiplayer.get_unique_id()])
-	
+
 #	Create teams
 	var team_mode: TeamMode.enm = Globals.get_team_mode()
 	var player_count_per_team: int = TeamMode.get_player_count_per_team(team_mode)
@@ -345,7 +349,7 @@ func _start_game():
 	var team_list: Array[Team] = _team_container.get_team_list()
 	for team in team_list:
 		team.start_first_wave()
-	
+
 #	NOTE: start counting game time after first wave starts
 	_game_time.set_enabled(true)
 
@@ -419,35 +423,35 @@ func _check_nodes_mapped_to_players():
 func _get_camera_origin_pos() -> Vector2:
 	var local_player: Player = PlayerManager.get_local_player()
 	var local_player_id: int = local_player.get_id()
-	
+
 	var local_camera_origin: CameraOrigin = null
-	
+
 	var camera_origin_list: Array[Node] = get_tree().get_nodes_in_group("camera_origins")
-	
+
 	for node in camera_origin_list:
 		if !node is CameraOrigin:
 			push_error("Incorrect type in camera_origins group")
-			
+
 			continue
-		
+
 		var camera_origin: CameraOrigin = node as CameraOrigin
 		var player_id: int = camera_origin.player_id
 		var player_match: bool = player_id == local_player_id
-		
+
 		if player_match:
 			local_camera_origin = camera_origin
-			
+
 			break
-	
+
 	if local_camera_origin == null:
 		push_error("Failed to find local camera origin")
-		
+
 		return Vector2.ZERO
-	
+
 	var camera_origin_pos: Vector2 = local_camera_origin.position
 
 	return camera_origin_pos
-	
+
 
 func _start_editing_chat():
 	_hud.start_editing_chat()
@@ -522,9 +526,9 @@ func _show_tutorial(tutorial_id: TutorialProperties.TutorialId):
 	var game_is_paused: bool = get_tree().paused
 	if game_is_paused:
 		push_error("A tutorial was triggered while game is paused. This should not happen")
-		
+
 		return
-	
+
 	_set_game_paused(true)
 	_tutorial_menu.set_tutorial_id(tutorial_id)
 	_tutorial_menu.show()
@@ -540,14 +544,14 @@ func _get_cmdline_value(key: String):
 			# Options without an argument will be present in the dictionary,
 			# with the value set to an empty string.
 			arguments[argument.lstrip("--")] = ""
-	
+
 	var cmdline_value = false
 	if arguments.has(key):
 		if arguments.get(key).is_empty():
 			cmdline_value = true
 		else:
 			cmdline_value = arguments.get(key)
-	
+
 	return cmdline_value
 
 
@@ -555,7 +559,7 @@ func _get_cmdline_value(key: String):
 # restarting. Otherwise, creeps will emit tree_exited()
 # signals, then WaveSpawner will react to those signals and
 # access tree nodes while it's in the process of deletion.
-# 
+#
 # NOTE: need to remove objects inside while loop because
 # some abilities may add new objects when another object is
 # removed.
@@ -569,7 +573,7 @@ func _cleanup_all_objects():
 #			other objects.
 			if !child.is_inside_tree():
 				continue
-			
+
 			_object_container.remove_child(child)
 			child.queue_free()
 
@@ -577,6 +581,7 @@ func _cleanup_all_objects():
 #########################
 ###     Callbacks     ###
 #########################
+
 
 func _on_game_menu_continue_pressed():
 	_toggle_game_menu()
@@ -626,7 +631,7 @@ func _on_player_requested_next_wave():
 
 func _on_player_requested_to_roll_towers():
 	var local_player: Player = PlayerManager.get_local_player()
-	
+
 	var verify_ok: bool = ActionRollTowers.verify(local_player)
 
 	if !verify_ok:
@@ -638,7 +643,7 @@ func _on_player_requested_to_roll_towers():
 
 func _on_player_requested_to_research_element(element: Element.enm):
 	var local_player: Player = PlayerManager.get_local_player()
-	
+
 	var verify_ok: bool = ActionResearchElement.verify(local_player, element)
 
 	if !verify_ok:
@@ -714,9 +719,9 @@ func _on_selected_unit_changed(_prev_unit: Unit):
 func _on_player_requested_autofill(recipe: HoradricCube.Recipe, rarity_filter: Array):
 	var random_pitch: float = Globals.local_rng.randf_range(1.0, 1.1)
 	SFX.play_sfx(SfxPaths.PICKUP_ITEM, 0.0, random_pitch)
-	
+
 	var local_player: Player = PlayerManager.get_local_player()
-	
+
 	var item_stash: ItemContainer = local_player.get_item_stash()
 	var horadric_stash: ItemContainer = local_player.get_horadric_stash()
 
@@ -735,10 +740,10 @@ func _on_player_requested_autofill(recipe: HoradricCube.Recipe, rarity_filter: A
 	var autofill_list: Array[Item] = HoradricCube.get_item_list_for_autofill(recipe, filtered_item_list)
 
 	var can_autofill: bool = !autofill_list.is_empty()
-	
+
 	if !can_autofill:
 		Utils.add_ui_error(local_player, tr("MESSAGE_NOT_ENOUGH_ITEMS_FOR_RECIPE"))
-		
+
 		return
 
 	var autofill_uid_list: Array[int] = []
@@ -753,7 +758,7 @@ func _on_player_requested_autofill(recipe: HoradricCube.Recipe, rarity_filter: A
 func _on_player_requested_transmute():
 	var random_pitch: float = Globals.local_rng.randf_range(1.0, 1.1)
 	SFX.play_sfx(SfxPaths.PICKUP_ITEM, 0.0, random_pitch)
-	
+
 	var action: Action = ActionTransmute.make()
 	_game_client.add_action(action)
 
@@ -770,7 +775,7 @@ func _on_player_requested_return_from_horadric_cube():
 	for item in items_in_horadric_stash:
 		var item_uid: int = item.get_uid()
 		var action: Action = ActionMoveItem.make(item_uid, src_container_uid, dest_container_uid)
-		
+
 		_game_client.add_action(action)
 
 
@@ -787,9 +792,9 @@ func _on_player_selected_builder():
 	_builder_menu.hide()
 	_builder_menu.queue_free()
 	_builder_menu = null
-	
+
 	_set_ui_input_enabled(true)
-	
+
 	var wisdom_upgrades: Dictionary = Settings.get_wisdom_upgrades()
 	var action: Action = ActionSelectWisdomUpgrades.make(wisdom_upgrades)
 	_game_client.add_action(action)
@@ -802,18 +807,21 @@ func _on_player_selected_builder():
 	var local_player: Player = PlayerManager.get_local_player()
 
 	Messages.add_normal(local_player, tr("MESSAGE_WELCOME_1"))
-	Messages.add_normal(local_player, tr("MESSAGE_WELCOME_2").format({WAVE_COUNT = wave_count, DIFFICULTY = difficulty_string, GAME_MODE = game_mode_string}))
+	Messages.add_normal(
+		local_player,
+		tr("MESSAGE_WELCOME_2").format({ WAVE_COUNT = wave_count, DIFFICULTY = difficulty_string, GAME_MODE = game_mode_string }),
+	)
 
 
 func _on_player_voted_ready():
 	var player_list: Array[Player] = PlayerManager.get_player_list()
 
 	var not_ready_player_list: Array[Player] = []
-	
+
 	for player in player_list:
 		if !player.is_ready():
 			not_ready_player_list.append(player)
-	
+
 	var all_players_are_ready: bool = not_ready_player_list.is_empty()
 
 	if all_players_are_ready:
@@ -822,7 +830,7 @@ func _on_player_voted_ready():
 	else:
 		for player in not_ready_player_list:
 			var player_name: String = player.get_player_name_with_color()
-			Messages.add_normal(null, tr("MESSAGE_WAITING_FOR_PLAYER").format({PLAYER_NAME = player_name}))
+			Messages.add_normal(null, tr("MESSAGE_WAITING_FOR_PLAYER").format({ PLAYER_NAME = player_name }))
 
 
 func _on_player_right_clicked_autocast(autocast: Autocast):
@@ -858,13 +866,17 @@ func _on_player_shift_right_clicked_item(item: Item):
 func _on_player_clicked_tower_buff_group(tower: Tower, buff_group: int):
 	var tower_uid: int = tower.get_uid()
 	var current_mode: BuffGroupMode.enm = tower.get_buff_group_mode(buff_group)
-	var new_mode: BuffGroupMode.enm = wrapi(current_mode + 1, BuffGroupMode.enm.NONE, BuffGroupMode.enm.BOTH + 1) as BuffGroupMode.enm
+	var new_mode: BuffGroupMode.enm = wrapi(
+		current_mode + 1,
+		BuffGroupMode.enm.NONE,
+		BuffGroupMode.enm.BOTH + 1,
+	) as BuffGroupMode.enm
 
 	var local_player: Player = PlayerManager.get_local_player()
 	var verify_ok: bool = ActionChangeBuffgroup.verify(local_player, tower)
 	if !verify_ok:
 		return
-	
+
 	var action: Action = ActionChangeBuffgroup.make(tower_uid, buff_group, new_mode)
 	_game_client.add_action(action)
 
@@ -886,6 +898,7 @@ func _on_game_menu_quit_pressed():
 func _on_player_requested_quit_to_title():
 	_quit_to_title()
 
+
 func _quit_to_title():
 	_save_player_exp_on_quit()
 	_cleanup_all_objects()
@@ -897,6 +910,7 @@ func _quit_to_title():
 	var title_screen_scene: PackedScene = load("res://src/ui/title_screen/title_screen.tscn")
 	get_tree().change_scene_to_packed(title_screen_scene)
 
+
 func _on_tutorial_controller_tutorial_triggered(tutorial_id):
 #	NOTE: ignore tutorial triggers in build mode because
 #	tutorial is written for random mode and shouldn't show
@@ -906,7 +920,7 @@ func _on_tutorial_controller_tutorial_triggered(tutorial_id):
 	var game_mode_is_build: bool = game_mode == GameMode.enm.BUILD
 	if game_mode_is_build && tutorial_id != TutorialProperties.TutorialId.INTRO_FOR_BUILD_MODE:
 		return
-	
+
 	var player_mode: PlayerMode.enm = Globals.get_player_mode()
 	var player_mode_is_single: bool = player_mode == PlayerMode.enm.SINGLEPLAYER
 	if !player_mode_is_single:
@@ -915,7 +929,7 @@ func _on_tutorial_controller_tutorial_triggered(tutorial_id):
 	var tutorial_is_enabled_in_settings: bool = Settings.get_bool_setting(Settings.SHOW_TUTORIAL_ON_START)
 	if !tutorial_is_enabled_in_settings:
 		return
-	
+
 	_show_tutorial(tutorial_id)
 
 
@@ -923,6 +937,7 @@ func _on_tutorial_menu_hidden():
 	_set_game_paused(false)
 
 
-# NOTE: when first timeslot is received, that means that client has connected to host and it is safe to send actions now. Hide shadow above builder menu to allow player to select builder.
+# NOTE: when first timeslot is received, that means that client has connected to host and it is safe to send actions
+# now. Hide shadow above builder menu to allow player to select builder.
 func _on_game_client_received_first_timeslot():
 	_shadow_above_builder_menu.hide()
