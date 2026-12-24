@@ -1,0 +1,288 @@
+extends Node
+
+# The fixture supplies deterministic paths, wave compositions, and no-op presentation
+# services. Production methods are inserted under their original owning types.
+class WavePath extends Path2D: pass
+
+class Globals:
+	static var synced_rng = RandomNumberGenerator.new()
+	static func get_wave_count() -> int: return 2
+	static func get_difficulty() -> int: return Difficulty.enm.BEGINNER
+	static func get_game_mode() -> int: return GameMode.enm.BUILD
+	static func game_is_neverending() -> bool: return false
+	static func game_mode_is_random() -> bool: return false
+
+class Config:
+	static func unlimited_portal_lives() -> bool: return false
+	static func always_drop_items() -> bool: return false
+	static func print_wave_info() -> bool: return false
+	static func override_creep_health() -> int: return 0
+	static func load_only_orc_scenes() -> bool: return false
+
+class Constants:
+	@Constants@
+
+class CreepSize:
+	static func get_display_string(_size: CreepSize.enm) -> String: return "Normal"
+	@CreepSize@
+
+class CreepCategory:
+	@CreepCategory@
+
+class Difficulty:
+	@Difficulty@
+
+class ArmorType:
+	@ArmorType@
+
+class GameMode:
+	@GameMode@
+
+class Utils:
+	static var world: Node
+	static var path: WavePath
+	static var effects_timer: ManualTimer
+	static func get_path_point_wc3(wave_path: Path2D, index: int) -> Vector2:
+		return wave_path.curve.get_point_position(index)
+	static func find_creep_path(_player: Player, _air: bool) -> WavePath: return path
+	static func add_object_to_world(creep: Creep):
+		world.add_child(creep)
+	static func get_creep_list() -> Array[Creep]:
+		var creeps: Array[Creep] = []
+		creeps.assign(world.get_children())
+		return creeps
+	static func get_max_level() -> int: return Globals.get_wave_count()
+	static func wave_is_bonus(_level: int) -> bool: return false
+	static func rand_chance(rng: RandomNumberGenerator, chance: float) -> bool:
+		return rng.randf() < chance
+	static func divide_safe(dividend: float, divisor: float, fallback: float = 0.0) -> float:
+		return dividend / divisor if divisor != 0 else fallback
+	static func format_percent(value: float, _digits: int) -> String: return str(value)
+	static func format_float(value: float, _digits: int) -> String: return str(value)
+	static func pick_random(rng: RandomNumberGenerator, choices: Array) -> Variant:
+		return choices[rng.randi_range(0, choices.size() - 1)]
+	static func create_manual_timer(duration: float, parent: Node) -> ManualTimer:
+		effects_timer = ManualTimer.new()
+		effects_timer.one_shot = true
+		parent.add_child(effects_timer)
+		effects_timer.start(duration)
+		return effects_timer
+
+class Preloads:
+	static var creep_scenes: Dictionary = {}
+
+class WaveSpecial:
+	static func apply_to_creep(_specials: Array[int], _creep: Creep): pass
+
+class PlayerManager:
+	static func get_local_player() -> Player: return null
+
+class Messages:
+	static func add_normal(_player: Player, _message: String): pass
+
+class SfxPaths:
+	const START_WAVE = ""
+	const HUMAN_DEATH_EXPLODE = ""
+
+class SFX:
+	static func play_sfx_for_team(_team: Team, _path: String): pass
+
+class Effect:
+	static func create_simple(_path: String, _position: Vector2) -> int: return 0
+	static func create_simple_at_unit(_path: String, _unit: Unit) -> int: return 0
+	static func set_scale(_effect: int, _scale: float): pass
+	static func set_color(_effect: int, _color: Color): pass
+	static func set_animation_speed(_effect: int, _speed: float): pass
+
+class Builder:
+	static func apply_wave_finished_effect(_player: Player): pass
+
+class TowerStash:
+	func add_towers(_towers: Array[int]): pass
+
+class TowerDistribution:
+	static func roll_towers(_player: Player) -> Array[int]: return []
+
+class CombatLog:
+	static func log_kill(_killer: Unit, _target: Unit): pass
+
+class PortalEvents extends RefCounted:
+	signal portal_received_damage
+
+class EventBus:
+	static var owner = PortalEvents.new()
+	static var portal_received_damage = owner.portal_received_damage
+
+class Event:
+	func _init(_unit: Unit): pass
+
+class ManualTimer extends Node:
+	@ManualTimer@
+
+class Team extends Node:
+	@Team@
+
+	func convert_local_player_score_to_exp():
+		push_error("Unexpected local team in wave fixture")
+
+class Player extends Node:
+	var _wave_spawner: WaveSpawner
+	var _tower_stash: TowerStash
+	@Player@
+
+	func _add_message_about_rolled_towers(_towers: Array[int]): pass
+	func display_floating_text(_text: String, _unit: Unit, _color: Color): pass
+	func add_score(_amount: float): pass
+
+class WaveSpawner extends Node:
+	func _print_wave_info(): pass
+	@WaveSpawner@
+
+	func _add_message_about_wave(_wave: Wave): pass
+
+class CreepSpawner extends Node:
+	@CreepSpawner@
+
+class Wave extends Node:
+	@Wave@
+
+	func _init(level: int, _difficulty: int):
+		_level = level
+		_creep_size = CreepSize.enm.NORMAL
+		_creep_combination = [CreepSize.enm.NORMAL, CreepSize.enm.NORMAL]
+		_race = CreepCategory.enm.ORC
+		_armor_type = ArmorType.enm.HEL
+		_base_hp = 100.0
+
+class Unit extends Node2D:
+	@Unit@
+
+	func get_item_drop_ratio() -> float: return 0.0
+	func get_item_drop_ratio_on_death() -> float: return 1.0
+	func get_base_health_bonus() -> float: return 0.0
+	func get_base_health_bonus_percent() -> float: return 1.0
+	func get_prop_bounty_received() -> float: return 1.0
+	func _get_experience_for_target(_target: Unit) -> float: return 0.0
+	func _change_experience(_amount: float): pass
+	func set_player(player: Player):
+		_player = player
+
+class Creep extends Unit:
+	@Creep@
+
+	func drop_item(_caster: Unit, _owning_player: bool):
+		push_error("Unexpected item drop in wave fixture")
+	func get_score(_difficulty: int, _wave_count: int, _mode: int) -> float: return 0.0
+	func set_base_armor(_armor: float): pass
+	func get_prop_bounty_granted() -> float: return 1.0
+	func get_current_movespeed() -> float: return 100.0
+	func get_position_wc3_2d() -> Vector2: return position
+	func set_position_wc3_2d(value: Vector2):
+		position = value
+	func _get_current_movement_angle() -> float: return 0.0
+	func set_unit_facing(_angle: float): pass
+
+func _ready():
+	_run.call_deferred()
+
+func _run():
+	Globals.synced_rng.seed = 21
+	Utils.world = Node.new()
+	add_child(Utils.world)
+	Utils.path = WavePath.new()
+	Utils.path.curve = Curve2D.new()
+	Utils.path.curve.add_point(Vector2.ZERO)
+	Utils.path.curve.add_point(Vector2(20.0, 0.0))
+	add_child(Utils.path)
+
+	var fixture_creep: Creep = Creep.new()
+	var packed_creep: PackedScene = PackedScene.new()
+	var pack_result: int = packed_creep.pack(fixture_creep)
+	fixture_creep.free()
+	if pack_result != OK:
+		push_error("Could not pack wave fixture creep")
+		get_tree().quit(1)
+		return
+	Preloads.creep_scenes[Wave.get_scene_name_for_creep_type(CreepSize.enm.NORMAL, CreepCategory.enm.ORC)] = packed_creep
+
+	var team = Team.new()
+	add_child(team)
+	team._portal_damage_sound_cooldown_timer = Timer.new()
+	team.add_child(team._portal_damage_sound_cooldown_timer)
+	team._next_wave_timer = _make_timer(team)
+	team._next_wave_timer.timeout.connect(team._on_next_wave_timer_timeout)
+	team._start_wave_action_cooldown_timer = _make_timer(team)
+	team.set_autospawn_time(3.0)
+	var players: Array[Player] = [_add_player(team, 1), _add_player(team, 2)]
+
+	var attacker = Unit.new()
+	attacker.set_player(players[0])
+	add_child(attacker)
+	team.start_first_wave()
+	_finish_spawning(players)
+
+	var first_wave: Array[Creep] = Utils.get_creep_list()
+	if first_wave.size() != 4:
+		push_error("Expected four creeps in the first wave")
+		get_tree().quit(1)
+		return
+	# A creep traverses the entire fixture path using the real movement and portal logic.
+	for tick in range(3):
+		first_wave[0]._move(1.0)
+	for index in range(1, first_wave.size()):
+		_kill(first_wave[index], attacker)
+
+	team._next_wave_timer.update(3.0)
+	_finish_spawning(players)
+	for creep in Utils.get_creep_list():
+		_kill(creep, attacker)
+
+	# Finish the victory effect coroutine with the same manual timers as gameplay.
+	for timer_index in range(10):
+		if Utils.effects_timer != null:
+			var timer = Utils.effects_timer
+			timer.update(0.5)
+			timer.queue_free()
+
+	if not team.finished_the_game() or not Utils.get_creep_list().is_empty():
+		push_error("Wave scenario ended before the final wave was cleared")
+		get_tree().quit(1)
+		return
+	print("WAVES_SCENARIO_COMPLETE")
+	get_tree().quit()
+
+func _make_timer(parent: Node) -> ManualTimer:
+	var timer = ManualTimer.new()
+	timer.one_shot = true
+	parent.add_child(timer)
+	return timer
+
+func _add_player(team: Team, player_id: int) -> Player:
+	var player = Player.new()
+	player._id = player_id
+	player._builder = Builder.new()
+	add_child(player)
+	team.add_player(player)
+	var waves = WaveSpawner.new()
+	var creeps = CreepSpawner.new()
+	player._wave_spawner = waves
+	player.add_child(waves)
+	waves._creep_spawner = creeps
+	waves.add_child(creeps)
+	creeps._timer_between_creeps = _make_timer(creeps)
+	creeps._timer_between_creeps.timeout.connect(creeps._on_spawn_timer_timeout)
+	creeps.all_creeps_spawned.connect(waves._on_creep_spawner_all_creeps_spawned)
+	waves.wave_spawned.connect(player._on_wave_spawner_wave_spawned)
+	waves.wave_finished.connect(player._on_wave_spawner_wave_finished)
+	waves.set_player(player)
+	player.generate_waves()
+	return player
+
+func _finish_spawning(players: Array[Player]):
+	for player in players:
+		var timer = player._wave_spawner._creep_spawner._timer_between_creeps
+		timer.update(3.0)
+
+func _kill(creep: Creep, attacker: Unit):
+	creep.set_health(0.0)
+	creep._killed_by_unit(attacker)

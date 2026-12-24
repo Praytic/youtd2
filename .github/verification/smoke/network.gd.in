@@ -1,0 +1,64 @@
+extends Node
+
+# Two logical players share one offline peer. The scene routes each
+# checksum to the host after the local RPC, with its sender selected.
+class Player:
+	var id: int
+	func _init(value: int):
+		id = value
+	func get_id() -> int:
+		return id
+	func get_peer_id() -> int:
+		return id
+	func get_player_name() -> String:
+		return "Peer%d" % id
+
+class PlayerManager:
+	static var local_id := 1
+	static var dropped := 0
+	static func get_player_by_peer_id(peer_id: int) -> Player:
+		return Player.new(1 if peer_id == 1 else local_id)
+	static func get_player_list() -> Array[Player]:
+		return [Player.new(1), Player.new(2)]
+	static func get_undropped_player_list() -> Array[Player]:
+		if dropped == 2:
+			return [Player.new(1)]
+		return get_player_list()
+	static func get_local_player() -> Player:
+		return Player.new(local_id)
+	static func drop_player(id: int):
+		dropped = id
+
+class PlayerMode:
+	enum enm { SINGLEPLAYER, MULTIPLAYER }
+
+class Globals:
+	static func get_player_mode() -> PlayerMode.enm:
+		return PlayerMode.enm.MULTIPLAYER
+	static func get_update_ticks_per_physics_tick() -> int:
+		return 1
+
+class Constants:
+	const MAX_UPDATE_TICKS_PER_PHYSICS_TICK = 1
+
+var _current_tick := 0
+var _turn_length := 3
+var _state: HostState = HostState.RUNNING
+var _game_client: Node
+var _in_progress_timeslot: Array = []
+var _player_timeslot_send_queue := {1: {}, 2: {}}
+var _player_last_contact_time := {}
+var _checksum_map := {}
+var _showed_desync_indicator := false
+var _hud = self
+
+func _log_desync_detected(_tick, _authority, _players, _checksums):
+	push_error("Unexpected divergence")
+
+func show_desync_indicator():
+	push_error("Unexpected desync indicator")
+
+func start_wait():
+	var now := Time.get_ticks_msec()
+	_player_last_contact_time = {1: now, 2: now - LAG_TIME_MSEC - 1}
+	_update_state_running()

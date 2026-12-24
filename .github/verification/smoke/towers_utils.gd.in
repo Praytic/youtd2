@@ -1,0 +1,23 @@
+extends Node
+
+var world: Node
+var creep: Node
+
+func sort_objects_for_multiplayer(nodes: Array):
+	nodes.sort_custom(func(a, b): return a.get_uid() < b.get_uid())
+
+func get_creep_list() -> Array:
+	return world.fixture_get_creep_list()
+
+func get_tower_list() -> Array:
+	return world.fixture_get_tower_list()
+
+func get_units_in_range(_caster, _type, pos: Vector2, radius: float) -> Array:
+	return [creep] if pos.distance_to(creep.get_position_wc3_2d()) <= radius else []
+
+func add_object_to_world(tower):
+	tower.add_to_group("towers")
+	world.add_child(tower)
+
+func add_ui_error(_player, text: String):
+	push_error(text)

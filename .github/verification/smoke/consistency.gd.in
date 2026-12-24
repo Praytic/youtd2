@@ -1,0 +1,33 @@
+extends Node
+
+const Host = preload("res://host.gd")
+const Client = preload("res://client.gd")
+var host = Host.new()
+var pending := []
+
+@rpc("any_peer", "call_local", "reliable")
+func receive_timeslot_checksum(tick: int, checksum: PackedByteArray):
+	pending.append([tick, checksum])
+
+func _ready():
+	add_child(host)
+	host.receive_action({Host.Action.Field.TYPE: Host.Action.Type.UPGRADE_TOWER})
+	host._save_timeslot()
+	for id in [1, 2]:
+		Host.PlayerManager.local_id = id
+		var client = Client.new()
+		add_child(client)
+		client._game_host = self
+		client.receive_timeslots(host._player_timeslot_send_queue[id].duplicate(true))
+		client._do_tick()
+		# Deliver after leaving the loopback RPC, so peer 1 still denotes the authority.
+		var packet = pending.pop_front()
+		host.receive_timeslot_checksum(packet[0], packet[1])
+		if client.executed != [Host.Action.Type.UPGRADE_TOWER] or client._current_tick != 1:
+			get_tree().quit(1)
+			return
+	if not host._checksum_map.is_empty() or host._showed_desync_indicator:
+		get_tree().quit(1)
+		return
+	print("CONSISTENCY_SCENARIO_COMPLETE")
+	get_tree().quit()
