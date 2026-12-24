@@ -928,6 +928,9 @@ func _calc_attack_multicrit_from_crit_count(crit_count: int, bonus_damage: float
 
 	total_crit_damage = max(0.0, total_crit_damage)
 
+	if not SimBus.attack_multicrit_resolved.get_connections().is_empty():
+		SimBus.attack_multicrit_resolved.emit(get_uid(), crit_count, crit_damage, total_crit_damage)
+
 	return total_crit_damage
 
 

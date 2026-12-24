@@ -1,0 +1,27 @@
+extends Node
+
+func _ready():
+	run.call_deferred()
+
+func run():
+	var unit := Unit.new()
+	add_child(unit)
+
+	unit._calc_attack_multicrit_from_crit_count(0, 0.0)
+	unit._calc_attack_multicrit_from_crit_count(1, 0.0)
+	unit._calc_attack_multicrit_from_crit_count(3, 0.0)
+	unit._calc_attack_multicrit_from_crit_count(2, 0.25)
+	unit._calc_attack_multicrit_from_crit_count(3, -0.75)
+	unit._calc_attack_multicrit_from_crit_count(4, -1.0)
+
+	print("MULTICRIT_SCENARIO_COMPLETE")
+	get_tree().quit()
+
+
+class ModificationType:
+	enum enm { MOD_ATK_CRIT_DAMAGE }
+
+
+class Unit extends Node:
+	var _uid: int = 7
+	var _mod_value_map: Dictionary = {ModificationType.enm.MOD_ATK_CRIT_DAMAGE: 1.5}

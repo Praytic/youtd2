@@ -30,6 +30,8 @@ This file describes the spec as it stands. It is stable documentation: it is not
 
 - `ConsistencyTrace.tla` / `ConsistencyTrace.cfg` / `ConsistencyTraceBad.cfg`, scope item 7: trace validation for the client-visible consistency spec. A separate trace spec reuses the Consistency actions, each gated on one preprocessed record of a merged multi-process trace log (actions appended or dropped, slots sealed, ticks executed with the observation snapshot they make possible, checksums verified, local game outcomes observed, host waiting and lagging lists received), with composed steps for the disconnect and the observation a record implies and asserting stutters for repeated lagging sends, and assertions on the state each record implies. The bounded check reports a deadlock if a branch stops before consuming every record; the sample trace in the main config validates, and the bad config, whose outcome record claims a loss after a win line, is expected to fail with a deadlock on that record. Deviations between the log and the design spec are enumerated in the module header.
 
+- `Multicrit.tla` and `MulticritTrace.tla`: attack multicrit arithmetic after the count is chosen. Each critical hit adds the bonus over normal damage, with a floor of zero on the result. An isolated fixture executes the production calculation and records exact quarter-unit inputs and outputs. No chance, damage application, or full attack timing is modeled.
+
 ## Continuous verification
 
 The Verify workflow checks pull requests and pushes to main. The nightly run starts at 09:17 UTC and runs the full suite without cached results. A manual run verifies the selected revision and cannot publish. Set `Verification` as a required status check on main to block a merge after a failed job.
@@ -40,7 +42,7 @@ Run from the repository root with Python 3.11 or later, Java 21, Godot 4.3 and t
 export TLA2TOOLS_JAR=/path/to/tla2tools.jar
 python3 -m unittest discover -s .github/verification -p 'test_*.py'
 python3 .github/verification/coverage_check.py
-for family in Consistency Economy Lockstep Session Towers Waves; do
+for family in Consistency Economy Lockstep Multicrit Session Towers Waves; do
   python3 .github/verification/simulate.py --family "$family" --godot godot \
     --jar "$TLA2TOOLS_JAR" --output "../replay/$family" || exit 1
 done

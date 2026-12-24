@@ -423,6 +423,11 @@ signal local_game_outcome_observed(player_id: int, team_id: int, outcome: String
 # when a subscriber listens.
 signal lagging_players_received(tick: int, player_id: int, lagging_player_names: Array[String])
 
+# Attack multicrit calculation finished, after its zero floor.
+# crit_damage includes the caller bonus; ratio is the result.
+# No damage application or random roll is represented here.
+signal attack_multicrit_resolved(unit_uid: int, crit_count: int, crit_damage: float, ratio: float)
+
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
 

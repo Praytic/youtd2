@@ -21,6 +21,7 @@ DESIGN = {
     "Lockstep": ("Lockstep",),
     "Session": ("Session", "SessionOnline"),
     "Towers": ("Towers",),
+    "Multicrit": ("Multicrit",),
     "Waves": ("Waves",),
 }
 SAMPLES = {
@@ -29,6 +30,7 @@ SAMPLES = {
     "Lockstep": ("LockstepTrace",),
     "Session": ("SessionTrace", "SessionTraceOnline"),
     "Towers": ("TowersTrace",),
+    "Multicrit": ("MulticritTrace",),
     "Waves": ("WavesTrace",),
 }
 BAD_RECORDS = {
@@ -37,6 +39,7 @@ BAD_RECORDS = {
     "Lockstep": 7,
     "Session": 2,
     "Towers": 10,
+    "Multicrit": 3,
     "Waves": 21,
 }
 FINDINGS = {
