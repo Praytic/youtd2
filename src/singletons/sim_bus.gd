@@ -423,6 +423,14 @@ signal local_game_outcome_observed(player_id: int, team_id: int, outcome: String
 # when a subscriber listens.
 signal lagging_players_received(tick: int, player_id: int, lagging_player_names: Array[String])
 
+# Ordinary creep regeneration special applied its flat
+# health regeneration modifier. The amount depends on
+# overall health and the actual size, including challenge
+# sizes. Both bonus values are observed from the unit.
+# Xtreme regeneration uses a different ratio table and
+# does not emit this event.
+signal creep_regeneration_applied(target_uid: int, creep_size: int, overall_health: float, bonus_before: float, bonus_after: float)
+
 const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
 
 

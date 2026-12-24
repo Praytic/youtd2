@@ -1,0 +1,78 @@
+extends Node
+
+# Stub the buff/event plumbing, not the ability callback or Unit arithmetic.
+class CreepSize:
+	@CreepSize@
+
+class ModificationType:
+	@ModificationType@
+
+class Utils:
+	static func divide_safe(dividend: float, divisor: float, fallback: float = 0.0) -> float:
+		return dividend / divisor if divisor != 0 else fallback
+
+class Unit extends Node:
+	var _uid: int
+	var _base_health: float
+	var _health: float
+	var _base_mana: float = 100.0
+	var _mana: float = 50.0
+	var _mod_value_map: Dictionary = {
+		ModificationType.enm.MOD_HP: 0.0,
+		ModificationType.enm.MOD_HP_PERC: 1.0,
+		ModificationType.enm.MOD_HP_REGEN: 0.0,
+		ModificationType.enm.MOD_MANA: 0.0,
+		ModificationType.enm.MOD_MANA_PERC: 1.0,
+	}
+
+	@Unit@
+
+class Creep extends Unit:
+	var _size: CreepSize.enm
+	@Creep@
+
+class Buff:
+	var target: Unit
+	func get_buffed_unit() -> Unit:
+		return target
+
+class Event:
+	var buff: Buff
+	func get_buff() -> Buff:
+		return buff
+
+class BuffType extends Node:
+	var on_create_callback: Callable
+	func _init(_name: String, _a: int, _b: int, _friendly: bool, _parent: Node):
+		pass
+	func add_event_on_create(callback: Callable):
+		on_create_callback = callback
+
+class CreepRegeneration extends BuffType:
+	@CreepRegeneration@
+
+func _ready() -> void:
+	var special = CreepRegeneration.new(self)
+	add_child(special)
+	var health_values = [10000.0, 20000.0, 10000.0, 20000.0, 10000.0, 20000.0, 10000.0]
+	var prior_values = [0.0, 10.0, -5.0, 0.0, 10.0, -5.0, 10.0]
+	for i in range(7):
+		var creep = Creep.new()
+		add_child(creep)
+		creep._uid = i + 1
+		creep._size = i as CreepSize.enm
+		# Use a maximum HP modifier and half health, to distinguish base
+		# health and current HP from the actual modified maximum.
+		creep._base_health = health_values[i] / 2.0
+		creep._mod_value_map[ModificationType.enm.MOD_HP_PERC] = 2.0
+		creep._health = health_values[i] / 2.0
+		creep.modify_property(ModificationType.enm.MOD_HP_REGEN, prior_values[i])
+		var buff = Buff.new()
+		buff.target = creep
+		var event = Event.new()
+		event.buff = buff
+		special.on_create_callback.call(event)
+		creep.free()
+
+	print("REGENERATION_SCENARIO_COMPLETE")
+	get_tree().quit()

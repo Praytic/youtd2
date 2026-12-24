@@ -10,7 +10,7 @@ import network_scenario
 import record_lockstep
 
 
-FAMILIES = ("Consistency", "Economy", "Lockstep", "Session", "Towers", "Waves")
+FAMILIES = ("Consistency", "Economy", "Lockstep", "Session", "Towers", "Waves", "Regeneration")
 
 
 def setup(project, family, online):

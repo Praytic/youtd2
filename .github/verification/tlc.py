@@ -22,6 +22,7 @@ DESIGN = {
     "Session": ("Session", "SessionOnline"),
     "Towers": ("Towers",),
     "Waves": ("Waves",),
+    "Regeneration": ("Regeneration",),
 }
 SAMPLES = {
     "Consistency": ("ConsistencyTrace",),
@@ -30,6 +31,7 @@ SAMPLES = {
     "Session": ("SessionTrace", "SessionTraceOnline"),
     "Towers": ("TowersTrace",),
     "Waves": ("WavesTrace",),
+    "Regeneration": ("RegenerationTrace",),
 }
 BAD_RECORDS = {
     "Consistency": 6,
@@ -38,6 +40,7 @@ BAD_RECORDS = {
     "Session": 2,
     "Towers": 10,
     "Waves": 21,
+    "Regeneration": 2,
 }
 FINDINGS = {
     "Consistency": ("AllViewsAgreeOnDropsInv", "NoSilentDropInv", "CheckedDivergenceDetectedInv"),

@@ -35,6 +35,12 @@
       "events": ["checksums_verified", "desync_notification_received", "local_game_outcome_observed", "lagging_players_received", "tick_executed"],
       "paths": ["game_scene/game_client", "game_scene/game_host", "player/team"],
       "limits": "Abstract observations and checksums. No claim about rendering or exact UI behavior."
+    },
+    "Regeneration": {
+      "properties": ["AdditiveBonusInv", "ChallengeNoBonusInv", "NonnegativeIncrementInv"],
+      "events": ["creep_regeneration_applied"],
+      "paths": ["creeps/special_buffs/creep_regeneration", "creeps/creep", "unit/unit"],
+      "limits": "Ordinary special on-create flat HP regeneration bonus for seven actual sizes. Uses bounded integral health and prior bonus values. Excludes Xtreme regeneration and periodic healing."
     }
   },
   "shared": ["singletons/sim_bus", "singletons/trace_recorder"],
@@ -109,7 +115,6 @@
     "creeps/special_buffs/creep_mechanical",
     "creeps/special_buffs/creep_protector",
     "creeps/special_buffs/creep_purge_revenge",
-    "creeps/special_buffs/creep_regeneration",
     "creeps/special_buffs/creep_relic_raider",
     "creeps/special_buffs/creep_rich",
     "creeps/special_buffs/creep_second_chance",
@@ -691,5 +696,14 @@
     "unit/iterate",
     "unit/selection_indicator"
   ],
-  "rationales": {}
+  "rationales": {
+    "src/singletons/sim_bus.gd": {
+      "sha256": "bba3b179c34b9524d4dc6cb692f9118f7a09e7a2da62604347d7d3f33b7a6b43",
+      "reason": "Adds only the ordinary regeneration observation; existing events and subscribers remain unchanged."
+    },
+    "src/singletons/trace_recorder.gd": {
+      "sha256": "47cbd70132b41a985f96deb1f3a033c89ad058a098df0a402062ac8a4da88aa6",
+      "reason": "Adds only the ordinary regeneration observation; existing events and subscribers remain unchanged."
+    }
+  }
 }

@@ -52,6 +52,7 @@ func _ready() -> void:
 	SimBus.desync_notification_received.connect(_on_desync_notification_received)
 	SimBus.local_game_outcome_observed.connect(_on_local_game_outcome_observed)
 	SimBus.lagging_players_received.connect(_on_lagging_players_received)
+	SimBus.creep_regeneration_applied.connect(_on_creep_regeneration_applied)
 
 
 func _on_action_appended(tick: int, player_id: int, action_type: int, slot_length: int) -> void:
@@ -353,6 +354,18 @@ func _on_timeslots_acked(tick: int, player_id: int, acked_ticks: Array[int]) -> 
 
 	var line_format: String = "timeslots_acked tick=%d player_id=%d acked_count=%d acked_ticks=%s"
 	_write_line(line_format % [tick, player_id, acked_ticks.size(), ",".join(tick_list)])
+
+
+func _on_creep_regeneration_applied(
+	target_uid: int,
+	creep_size: int,
+	overall_health: float,
+	bonus_before: float,
+	bonus_after: float,
+) -> void:
+	var line_format: String = "creep_regeneration_applied target_uid=%d creep_size=%d "
+	line_format += "overall_health=%s bonus=%s->%s"
+	_write_line(line_format % [target_uid, creep_size, str(overall_health), str(bonus_before), str(bonus_after)])
 
 
 func _write_line(line: String) -> void:
