@@ -1,6 +1,7 @@
 """Capture production economy actions and project their events into EconomyTrace."""
 
 import csv
+from functools import partial
 from pathlib import Path
 import re
 from textwrap import indent
@@ -12,6 +13,7 @@ TOWERS = {"-1": "None", "1": "A1", "439": "A2", "277": "B1"}
 EXECUTED = "economy_action_executed"
 REJECTED = "economy_action_rejected"
 INCOME = "wave_income_paid"
+CLAMPED = "balance_clamped"
 ACTION = r"player_id=1 action_type=(\d{1,2}) tower_id=(-?\d{1,3}) prev_tower_id=(-?\d{1,3})"
 BALANCE = r"([0-9]{1,8})"
 CHANGE = f"{BALANCE}->{BALANCE}"
@@ -29,12 +31,13 @@ def _body(path, names, prefix="func ", static=False):
     return indent("\n".join(chunks), "\t")
 
 
-def prepare(project: Path):
+def prepare(project: Path, *, driver="default"):
     """Install the economy scene in the isolated recorder project."""
     def declaration(path, name):
         return extract((ROOT / "src" / path).read_text(encoding="utf-8"), name)
 
     scene = (HERE / "smoke/economy.gd.in").read_text(encoding="utf-8")
+    scene += "\n\n" + (HERE / f"smoke/economy_{driver}.gd.in").read_text(encoding="utf-8")
     (project / "economy_utils.gd").write_text(
         (HERE / "smoke/economy_utils.gd.in").read_text(encoding="utf-8"), encoding="utf-8"
     )
@@ -131,21 +134,57 @@ SCENARIO = (
     (EXECUTED, EXECUTED_FIELDS, (17, "-1")),
 )
 
+CLAMP_SCENARIO = (
+    ("stash_changed", r"player_id=1 tower_id=1 count=1", None),
+    ("stash_changed", r"player_id=1 tower_id=439 count=1", None),
+    ("tower_lifecycle_action_executed",
+     r"player_id=1 action_type=4 tower_uid=1 tower_id=439 tier=2 family=1 level=0 preceding_uid=-1", None),
+    (EXECUTED, f"{ACTION} gold_centi=(15000)->{BALANCE} tomes=(29)->{BALANCE} food={CHANGE}", (4, "439")),
+    (CLAMPED, r"player_id=1 balance=gold_centi requested=-25 clamped=0", None),
+    (REJECTED, f"{ACTION} gold_centi=(0) tomes=(29) food={BALANCE}", (4, "1")),
+    (CLAMPED, r"player_id=1 balance=tomes requested=-1 clamped=0", None),
+    (REJECTED, r"player_id=1 action_type=4 tower_id=1 prev_tower_id=-1 gold_centi=0 tomes=0 food=2", None),
+    (CLAMPED, r"player_id=1 balance=gold_centi requested=99999925 clamped=99999900", None),
+    (CLAMPED, r"player_id=1 balance=tomes requested=1000000 clamped=999999", None),
+    ("tower_lifecycle_action_executed", LIFECYCLE.format(action_type=4, uid=2, tower=1), None),
+    (EXECUTED, r"player_id=1 action_type=4 tower_id=1 prev_tower_id=-1 "
+     r"gold_centi=99999900->99996900 tomes=999999->999999 food=2->4", None),
+)
 
-def convert(lines: list[str]) -> list[str]:
-    if len(lines) != len(SCENARIO):
-        raise ValueError(f"expected {len(SCENARIO)} Economy recorder lines, got {len(lines)}")
+
+def _capture(lines, scenario):
+    if len(lines) != len(scenario):
+        raise ValueError(f"expected {len(scenario)} Economy recorder lines, got {len(lines)}")
 
     events = []
-    for number, (line, (event, pattern, identity)) in enumerate(zip(lines, SCENARIO), 1):
+    for number, (line, (event, pattern, identity)) in enumerate(zip(lines, scenario), 1):
         match = re.fullmatch(f"{event} {pattern}", line)
         if not match:
+            if event == CLAMPED:
+                raise ValueError(f"line {number}: expected {event} {pattern}")
             raise ValueError(f"line {number}: expected complete {event}")
         if identity is not None and match.groups()[:3] != (str(identity[0]), identity[1], "-1"):
             raise ValueError(f"line {number}: unexpected economy action or tower identity")
         if identity is not None or event == INCOME:
             events.append((event, match.groups()))
+    return events
 
+
+def convert(lines: list[str]) -> list[str]:
+    # The sale credits 15, the external bounty 20 and wave one pays 24.
+    remainders = ((0, 0), (0, 0), (0, 0), (0, 500), (500, 900), (900, 900))
+    return _project(_capture(lines, SCENARIO), remainders)
+
+
+def convert_clamp(lines: list[str]) -> list[str]:
+    # TLC replays the build and the rejection at the gold floor through
+    # its silent gold debit. The model infers the debit from the observed
+    # balance change, so the excess debit and the out-of-scale tome and
+    # cap steps are checked against the exact production recorder lines.
+    return _project(_capture(lines, CLAMP_SCENARIO), ((0, 0), (0, 0)))
+
+
+def _project(events, remainders):
     # Gold uses the spec's 10 game gold per model gold, rounded down.
     # Tome balances preserve the 4-tome tower price. The model begins
     # 20 tomes below the game so the actor can afford real research.
@@ -181,8 +220,6 @@ def convert(lines: list[str]) -> list[str]:
 
         # TLC sees only whole units of ten gold. Guard the remainder
         # separately so a one-cent change cannot disappear in rounding.
-        # The sale credits 15, the external bounty 20 and wave one pays 24.
-        remainders = ((0, 0), (0, 0), (0, 0), (0, 500), (500, 900), (900, 900))
         if (gold_before % 1000, gold_after % 1000) != remainders[i]:
             raise ValueError(f"Unexpected fractional model gold at record {i + 1}")
         records.append(
@@ -194,3 +231,6 @@ def convert(lines: list[str]) -> list[str]:
             f'level |-> {level}, upkeep |-> {upkeep}, interest |-> {interest}]'
         )
     return records
+
+
+VARIANTS = {"clamp": (partial(prepare, driver="clamp"), convert_clamp)}

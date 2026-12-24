@@ -64,6 +64,8 @@ def prepare(project, network=False):
     else:
         methods.append("receive_ping")
     for name in methods:
+        if network and name == "receive_timeslot_checksum":
+            host_code += '@rpc("any_peer", "call_local", "reliable")\n'
         host_code += extract(host, "func " + name)
     (project / "host.gd").write_text(host_code)
     client_code = (HERE / "smoke/client.gd.in").read_text() + "\n" + action
@@ -80,7 +82,14 @@ def prepare(project, network=False):
     (project / "client.gd").write_text(client_code)
 
 
-def record(engine, output, family="Lockstep", setup=prepare):
+def check_errors(stdout, expected):
+    # The negative cases exercise real push_error paths. Allow only those
+    # exact diagnostic lines, in order and with the expected multiplicity.
+    actual = [line for line in stdout.splitlines() if "ERROR:" in line]
+    return actual == ["ERROR: " + message for message in expected]
+
+
+def record(engine, output, family="Lockstep", setup=prepare, expected_errors=()):
     output.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -96,7 +105,7 @@ def record(engine, output, family="Lockstep", setup=prepare):
         if trace.is_file():
             output.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(trace, output)
-        if (result.returncode or "ERROR:" in result.stdout
+        if (result.returncode or not check_errors(result.stdout, expected_errors)
                 or f"{family.upper()}_SCENARIO_COMPLETE" not in result.stdout.splitlines()
                 or not trace.is_file() or trace.stat().st_size == 0):
             raise RuntimeError(f"Godot did not complete the {family} scenario")

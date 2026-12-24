@@ -1,0 +1,18 @@
+func _run_scenario(player: Player, space: BuildSpace):
+	player._tower_stash.add_towers([A1, A2])
+	ActionBuildTower.execute(ActionBuildTower.make(A2, Vector2.ZERO).serialize(), player, space)
+
+	# A tower effect attempts to take 10.25 gold from the remaining 10.00.
+	var build := ActionBuildTower.make(A1, Vector2.ONE).serialize()
+	player.give_gold(-10.25, null, false, false)
+	ActionBuildTower.execute(build, player, space)
+
+	# Observe both floor balances through the same build attempt.
+	player.add_tomes(-30)
+	ActionBuildTower.execute(build, player, space)
+
+	# The same public operations can overflow both caps. The build after
+	# the credits records the actual balances consumed by gameplay.
+	player.give_gold(999_999.25, null, false, false)
+	player.add_tomes(1_000_000)
+	ActionBuildTower.execute(build, player, space)

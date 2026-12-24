@@ -1,0 +1,11 @@
+func _run_scenario(player: Player, space: BuildSpace):
+	player._tower_stash.add_towers([A1, A2, B1])
+
+	# Drive actions in the same serialized form used by the game client.
+	ActionBuildTower.execute(ActionBuildTower.make(A1, Vector2.ZERO).serialize(), player, space)
+	ActionBuildTower.execute(ActionBuildTower.make(A2, Vector2(2, 2)).serialize(), player, space)
+	ActionBuildTower.execute(ActionBuildTower.make(B1, Vector2.ONE).serialize(), player, space)
+	ActionSellTower.execute(ActionSellTower.make(1).serialize(), player, space)
+	player.add_gold(20)
+	player._on_wave_spawner_wave_finished(1)
+	ActionResearchElement.execute(ActionResearchElement.make(Element.enm.NATURE).serialize(), player)

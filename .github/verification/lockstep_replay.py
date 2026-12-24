@@ -96,7 +96,7 @@ def check_trace(family, trace, jar, *, online=False, diagnostics=None):
             for path in work.iterdir():
                 shutil.copyfile(path, diagnostics / path.name)
         result = subprocess.run(
-            ["java", "-XX:+UseParallelGC", "-cp", str(jar.resolve(strict=True)), "tlc2.TLC", "Replay"],
+            ["java", "-XX:+UseParallelGC", f"-Djava.io.tmpdir={work}", "-cp", str(jar.resolve(strict=True)), "tlc2.TLC", "Replay"],
             cwd=work, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=60,
         )
     output = result.stdout
