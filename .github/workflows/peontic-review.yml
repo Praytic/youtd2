@@ -1,9 +1,9 @@
 name: Update Peontic review status
 
 on:
-  pull_request_target:
-    branches: [main]
-    types: [opened, reopened, synchronize, ready_for_review, edited, closed]
+  # Reconcile PR lifecycle changes from the default branch, even when PR CI waits for approval.
+  schedule:
+    - cron: '*/5 * * * *'
   workflow_run:
     workflows: ["Peontic review event"]
     types: [completed]
