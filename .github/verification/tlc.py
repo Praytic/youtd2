@@ -16,6 +16,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 DESIGN = {
+    "ArcaneBook": ("ArcaneBook",),
     "Consistency": ("Consistency",),
     "Economy": ("Economy", "EconomyRandom"),
     "Lockstep": ("Lockstep",),
@@ -24,6 +25,7 @@ DESIGN = {
     "Waves": ("Waves",),
 }
 SAMPLES = {
+    "ArcaneBook": ("ArcaneBookTrace",),
     "Consistency": ("ConsistencyTrace",),
     "Economy": ("EconomyTrace", "EconomyTraceRandom"),
     "Lockstep": ("LockstepTrace",),
@@ -32,6 +34,7 @@ SAMPLES = {
     "Waves": ("WavesTrace",),
 }
 BAD_RECORDS = {
+    "ArcaneBook": 1,
     "Consistency": 6,
     "Economy": 2,
     "Lockstep": 7,

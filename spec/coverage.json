@@ -1,5 +1,11 @@
 {
   "models": {
+    "ArcaneBook": {
+      "properties": ["AwardTotalInv"],
+      "events": ["arcane_book_tomes_awarded", "balance_clamped"],
+      "paths": ["items/item_behaviors/arcane_book_of_power", "items/item", "player/player"],
+      "limits": "One owner, three Arcane Book award calls. Checks exact knowledge tome increments and cap; excludes inventory ownership, removal and other sources of tomes."
+    },
     "Lockstep": {
       "properties": ["DesyncInv", "ExactlyOnceInv", "SealedInv", "HostAccountingInv"],
       "events": ["action_appended", "action_dropped", "timeslot_sealed", "timeslots_delivered", "timeslots_received", "timeslots_acked", "tick_executed", "checksum_sent", "host_state_changed"],
@@ -161,10 +167,8 @@
     "game_scene/select_unit",
     "game_scene/team_container",
     "game_scene/tutorial_controller",
-    "items/item",
     "items/item_behavior",
     "items/item_behaviors/aqueous_vapor",
-    "items/item_behaviors/arcane_book_of_power",
     "items/item_behaviors/arcane_oil_of_lore",
     "items/item_behaviors/arcane_script",
     "items/item_behaviors/arms_dealer",
@@ -691,5 +695,14 @@
     "unit/iterate",
     "unit/selection_indicator"
   ],
-  "rationales": {}
+  "rationales": {
+    "src/singletons/sim_bus.gd": {
+      "sha256": "fea25490e628bc845980fb1592fd881390160c9226838150ff98b9808d0afdb1",
+      "reason": "Adds an observation-only Arcane Book award event checked by ArcaneBook replay; existing event payloads and producers are unchanged."
+    },
+    "src/singletons/trace_recorder.gd": {
+      "sha256": "98b33ae7808b3aaa95edf5107acc7fa710f3f0579a712b424527b53b08f30bcc",
+      "reason": "Adds an observation-only Arcane Book award event checked by ArcaneBook replay; existing event payloads and producers are unchanged."
+    }
+  }
 }
