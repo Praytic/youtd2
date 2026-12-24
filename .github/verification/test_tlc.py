@@ -91,8 +91,8 @@ class TLCVerificationTests(unittest.TestCase):
 
     def test_suite_classifies_every_config(self):
         checks = list(suite())
-        self.assertEqual(len({check.config for check in checks}), 30)
-        self.assertEqual(len(checks), 36)
+        self.assertEqual(len({check.config for check in checks}), 34)
+        self.assertEqual(len(checks), 40)
         self.assertEqual(sum(check.invariant is not None for check in checks), 10)
 
 

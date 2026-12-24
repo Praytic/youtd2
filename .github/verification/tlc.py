@@ -26,7 +26,7 @@ DESIGN = {
 SAMPLES = {
     "Consistency": ("ConsistencyTrace",),
     "Economy": ("EconomyTrace", "EconomyTraceRandom"),
-    "Lockstep": ("LockstepTrace", "LockstepTraceGameOver"),
+    "Lockstep": ("LockstepTrace", "LockstepTraceGameOver", "LockstepTraceLoss", "LockstepTraceLossAfterWin"),
     "Session": ("SessionTrace", "SessionTraceOnline"),
     "Towers": ("TowersTrace",),
     "Waves": ("WavesTrace",),
@@ -41,7 +41,11 @@ BAD_RECORDS = {
 }
 # Bad configs in addition to <family>TraceBad, with the record each must fail on.
 EXTRA_BAD_RECORDS = {
-    "Lockstep": {"LockstepTraceGameOverBad": 7},
+    "Lockstep": {
+        "LockstepTraceGameOverBad": 7,
+        "LockstepTraceLossBad": 7,
+        "LockstepTraceLossAfterWinBad": 7,
+    },
 }
 FINDINGS = {
     "Consistency": ("AllViewsAgreeOnDropsInv", "NoSilentDropInv", "CheckedDivergenceDetectedInv"),

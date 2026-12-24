@@ -24,6 +24,7 @@ class_name GameScene extends Node
 @export var _tutorial_controller: TutorialController
 @export var _builder_menu: BuilderMenu
 @export var _range_checker: TowerPreview
+@export var _creep_path_indicator: CreepPathIndicator
 
 var _ui_input_is_enabled: bool = false
 var _map: Map = null
@@ -111,6 +112,7 @@ func _ready():
 	var local_player: Player = PlayerManager.get_local_player()
 	_tutorial_controller.connect_to_local_player(local_player)
 	_hud.connect_to_local_player(local_player)
+	_creep_path_indicator.connect_to_local_player(local_player)
 
 	var player_list: Array[Player] = PlayerManager.get_player_list()
 
@@ -172,6 +174,9 @@ func _ready():
 
 	if Config.run_test_item_drop_chances():
 		TestItemDropChances.run()
+
+	if Config.run_test_item_stash_scroll():
+		TestItemStashScroll.run(_hud, local_player)
 
 
 func _unhandled_input(event: InputEvent):
@@ -711,6 +716,7 @@ func _on_player_clicked_autocast(autocast: Autocast):
 func _on_selected_unit_changed(_prev_unit: Unit):
 	var selected_unit: Unit = _select_unit.get_selected_unit()
 	_hud.set_menu_unit(selected_unit)
+	_creep_path_indicator.set_selected_unit(selected_unit)
 
 
 func _on_player_requested_autofill(recipe: HoradricCube.Recipe, rarity_filter: Array):

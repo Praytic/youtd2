@@ -71,6 +71,9 @@ func run():
 func _game_is_stopped_by_game_over() -> bool:
 	return false
 
+func _count_tick_after_game_over():
+	pass
+
 func _emit_simulation_stopped():
 	pass
 

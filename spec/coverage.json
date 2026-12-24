@@ -308,6 +308,7 @@
     "items/item_drop",
     "items/tower_item_container",
     "map/buildable_area",
+    "map/creep_path_indicator",
     "map/map",
     "missions/instances/mission_120_in_60min",
     "missions/instances/mission_240_in_120min",
@@ -693,11 +694,11 @@
   ],
   "rationales": {
     "src/game_scene/game_client.gd": {
-      "sha256": "2ad873c0c3f29ee65f432d7b0cb707fb8969c1580000f57af49f697a3ef1460c",
-      "reason": "Skips simulation updates after every team has finished the game, which Lockstep models. Slots, checksums, lag and drop handling still run. The outcome of each team is already final, so Session and Consistency observations do not change. Towers covers ticks of a running match, where updates are unchanged."
+      "sha256": "420567dee9cdeba2199e0fc8128ba12d9112e0bfa18e8371870c5e10837b3b94",
+      "reason": "Skips simulation updates and manual casts after every team has finished the game. Lockstep models the skipped updates. Other slot actions, checksums, lag and drop handling still run. The outcome of each team is already final, so Session and Consistency observations do not change. Towers covers ticks of a running match, where updates are unchanged."
     },
     "src/game_scene/game_scene.gd": {
-      "sha256": "18c0172827559112fb79c307e3ab7ecfa89c4b08d3ffcef2d261c2bd53823ac5",
+      "sha256": "a4a267a5439e23b480bb8c494bff17b074072470dd02995d729a2e793c13bdd3",
       "reason": "Adds a hook which runs the game over test only when config/run_test_game_over is enabled. The normal Session flow is unchanged."
     },
     "src/singletons/sim_bus.gd": {

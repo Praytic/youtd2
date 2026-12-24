@@ -91,12 +91,13 @@ ASSUME TraceClient # OtherClient
 
 VARIABLES
     ln,      \* number of log lines consumed so far
-    nextId   \* next sequential action identifier in submission order
+    nextId,  \* next sequential action identifier in submission order
+    stopped  \* the traced client skipped an update because of game over
 
 traceVars == <<hostRunning, hostTick, inProgress, sealedTicks, sealed,
                sendQueue, clientTick, buffered, lastReceived, applied,
                paused, updates, ending, ticksAfterWin, submitted, dropped,
-               ln, nextId>>
+               ln, nextId, stopped>>
 
 lockstepVars == <<hostRunning, hostTick, inProgress, sealedTicks, sealed,
                   sendQueue, clientTick, buffered, lastReceived, applied,
@@ -128,16 +129,25 @@ ActionsMatch(specSeq, lineSeq) ==
            /\ specSeq[i].player = lineSeq[i].player
            /\ Submissions[specSeq[i].id].actionType = lineSeq[i].type
 
-\* The traced client's last tick was stopped by game over, and whether
-\* the log line for that is already consumed.
-StopIsDue ==
-    StoppedByGameOver(updates[TraceClient], ticksAfterWin[TraceClient])
+\* The step is an unpaused tick of the traced client without an update,
+\* which only game over can cause. The state after the step alone can't
+\* tell this: the tick which takes the last lives still runs its update,
+\* and only the next one is skipped.
+SkipsUpdateForGameOver ==
+    /\ clientTick'[TraceClient] # clientTick[TraceClient]
+    /\ ~paused'[TraceClient]
+    /\ updates'[TraceClient] = updates[TraceClient]
+
+\* The traced client already skipped such an update, and whether the log
+\* line for that is already consumed.
+StopIsDue == stopped
 StopIsLogged == \E i \in 1..ln : Trace[i].event = "simulation_stopped"
 
 TraceInit ==
     /\ Init
     /\ ln = 0
     /\ nextId = 1
+    /\ stopped = FALSE
 
 \* A client action reaches the host while it runs and is appended to the
 \* in-progress slot. The host appends the action first and emits the
@@ -254,15 +264,14 @@ IsChecksumSent ==
 \* The traced client skipped a simulation update because the game is
 \* over. The line comes once, for the first such tick. The design spec's
 \* client tick already ran, so this step changes no spec state and only
-\* asserts that the tick was stopped and how many updates a win got.
+\* asserts that the tick was stopped and how many updates a win got. No
+\* later tick can run before this line, so it names the skipped tick.
 IsSimulationStopped ==
     /\ AtEvent("simulation_stopped")
     /\ StopIsDue
     /\ ~StopIsLogged
     /\ Line.tick = clientTick[TraceClient] - 1
-    /\ Line.count = IF AnyTeamHasLives(updates[TraceClient])
-                    THEN WinGraceTicks
-                    ELSE ticksAfterWin[TraceClient]
+    /\ Line.count = ticksAfterWin[TraceClient]
     /\ UNCHANGED <<lockstepVars, nextId>>
     /\ ln' = ln + 1
 
@@ -338,7 +347,7 @@ TraceDone ==
     /\ ln = Len(Trace)
     /\ UNCHANGED traceVars
 
-TraceNext ==
+TraceStep ==
     \/ IsActionAppended
     \/ IsActionDropped
     \/ IsHostStateChanged
@@ -353,6 +362,10 @@ TraceNext ==
     \/ SilentClientTick
     \/ SilentDeliver
     \/ SilentAck
+
+TraceNext ==
+    \/ /\ TraceStep
+       /\ stopped' = (stopped \/ SkipsUpdateForGameOver)
     \/ TraceDone
 
 TraceSpec == TraceInit /\ [][TraceNext]_traceVars
@@ -362,6 +375,7 @@ TraceTypeOK ==
     /\ ln \in 0..Len(Trace)
     /\ nextId \in 1..(MaxActionId + 1)
     /\ nextId - 1 = Cardinality(submitted)
+    /\ stopped \in BOOLEAN
 
 (***************************************************************************)
 (* Sample traces. SampleTrace is a preprocessed host-process log in the    *)
@@ -401,8 +415,17 @@ SwappedTrace ==
 (* The turn tick 3 still executes its slot. LateStopTrace is the same log  *)
 (* with the stop one tick later than the design spec allows, so its config *)
 (* must fail.                                                              *)
+(*                                                                         *)
+(* In LossTrace the update of tick 0 takes the last lives. That tick still *)
+(* runs its update, so tick 1 is the first stopped one. EarlyLossTrace     *)
+(* names tick 0 and must fail. In LossAfterWinTrace the team wins with the *)
+(* update of tick 0 and loses its lives with the update of tick 1, while   *)
+(* WinGraceTicks is 2, so the grace period is cut short and tick 2 is the  *)
+(* first stopped one. EarlyLossAfterWinTrace names tick 1 and must fail.   *)
 (***************************************************************************)
 WinAtFirstUpdate == {[t \in Teams |-> [finish |-> 1, noLives |-> Never]]}
+LossAtFirstUpdate == {[t \in Teams |-> [finish |-> 1, noLives |-> 1]]}
+LossAfterWin == {[t \in Teams |-> [finish |-> 1, noLives |-> 2]]}
 
 LineDefaults ==
     [event |-> "", tick |-> 0, player |-> TraceClient, actionType |-> 0,
@@ -423,5 +446,11 @@ GameOverTrace ==
        [LineDefaults EXCEPT !.event = "tick_executed", !.tick = 3] >>
 
 LateStopTrace == [GameOverTrace EXCEPT ![7].tick = 3]
+
+LossTrace == [GameOverTrace EXCEPT ![7].tick = 1, ![7].count = 0]
+EarlyLossTrace == [LossTrace EXCEPT ![7].tick = 0]
+
+LossAfterWinTrace == GameOverTrace
+EarlyLossAfterWinTrace == [LossAfterWinTrace EXCEPT ![7].tick = 1]
 
 =============================================================================

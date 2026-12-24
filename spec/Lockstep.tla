@@ -61,7 +61,9 @@
 (*      and the `updates` counter.                                         *)
 (* The end of the match is a second reason to skip _update_state   *)
 (*      (GameClient._game_is_stopped_by_game_over). Slot actions still     *)
-(*      execute and the tick still advances, exactly as for a pause.       *)
+(*      execute and the tick still advances, exactly as for a pause,       *)
+(*      except that manual casts do nothing. What an action does to the    *)
+(*      simulation is not modeled, so that exception is not visible here.  *)
 (*      Updates stop once every team has finished: at once if no team      *)
 (*      has lives left, otherwise after TICKS_BEFORE_STOP_AFTER_WIN more   *)
 (*      updates, which are left for the fireworks. The client counts       *)
@@ -177,11 +179,11 @@ PauseAfter(seq, init) ==
 AllTeamsFinished(n) == \A t \in Teams : ending[t].finish <= n
 AnyTeamHasLives(n) == \E t \in Teams : n < ending[t].noLives
 
-\* _game_is_stopped_by_game_over after n updates, with the counter
-\* already advanced for this tick.
+\* _game_is_stopped_by_game_over after n updates, of which `ticks` ran
+\* after a win.
 StoppedByGameOver(n, ticks) ==
     /\ AllTeamsFinished(n)
-    /\ AnyTeamHasLives(n) => ticks > WinGraceTicks
+    /\ AnyTeamHasLives(n) => ticks >= WinGraceTicks
 
 \* Concatenation of sealed slots for turn ticks < n, in tick order.
 \* This is the one true action sequence every client must reproduce.
@@ -307,14 +309,14 @@ ClientTick(c) ==
            newPaused == IF isTurn
                         THEN PauseAfter(sealed[t], paused[c])
                         ELSE paused[c]
-           countsWinTicks == /\ ~newPaused
+           skipsUpdate == \/ newPaused
+                          \/ StoppedByGameOver(updates[c], ticksAfterWin[c])
+           countsWinTicks == /\ ~skipsUpdate
                              /\ AllTeamsFinished(updates[c])
                              /\ AnyTeamHasLives(updates[c])
            newWinTicks == IF countsWinTicks
                           THEN ticksAfterWin[c] + 1
                           ELSE ticksAfterWin[c]
-           skipsUpdate == \/ newPaused
-                          \/ StoppedByGameOver(updates[c], newWinTicks)
        IN  /\ isTurn => t \in buffered[c]
            /\ buffered' = [buffered EXCEPT
                                ![c] = IF isTurn

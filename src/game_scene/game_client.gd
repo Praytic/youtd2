@@ -473,7 +473,12 @@ func _execute_action(action: Dictionary):
 		Action.Type.RESEARCH_ELEMENT: ActionResearchElement.execute(action, player)
 		Action.Type.ROLL_TOWERS: ActionRollTowers.execute(action, player)
 		Action.Type.START_NEXT_WAVE: ActionStartNextWave.execute(action, player)
-		Action.Type.AUTOCAST: ActionAutocast.execute(action, player)
+		Action.Type.AUTOCAST:
+#			NOTE: actions are executed before the update, so
+#			need to check this here as well. Otherwise manual
+#			casts would still work after the game is over.
+			if !_game_is_stopped_by_game_over():
+				ActionAutocast.execute(action, player)
 		Action.Type.FOCUS_TARGET: ActionFocusTarget.execute(action, player)
 		Action.Type.CHANGE_BUFFGROUP: ActionChangeBuffgroup.execute(action, player)
 		Action.Type.SELECT_WISDOM_UPGRADES: ActionSelectWisdomUpgrades.execute(action, player)
@@ -488,28 +493,44 @@ func _execute_action(action: Dictionary):
 # NOTE: this f-n uses only state which is same for all
 # clients, so it's safe for multiplayer. In a match with
 # multiple teams, game continues while any team is playing.
+#
+# NOTE: this f-n doesn't change state, so it can be called
+# any number of times per tick. It returns true if the
+# update of the current tick will be skipped.
 func _game_is_stopped_by_game_over() -> bool:
+	if !_all_teams_finished():
+		return false
+
+	if !_any_team_won():
+		return true
+
+	return _ticks_after_game_over >= TICKS_BEFORE_STOP_AFTER_WIN
+
+
+func _all_teams_finished() -> bool:
 	var player_list: Array[Player] = PlayerManager.get_player_list()
 	if player_list.is_empty():
 		return false
 
-	var any_team_won: bool = false
-
 	for player in player_list:
-		var team: Team = player.get_team()
-
-		if !team.finished_the_game():
+		if !player.get_team().finished_the_game():
 			return false
 
-		if team.get_lives_percent() > 0:
-			any_team_won = true
+	return true
 
-	if !any_team_won:
-		return true
 
-	_ticks_after_game_over += 1
+func _any_team_won() -> bool:
+	for player in PlayerManager.get_player_list():
+		if player.get_team().get_lives_percent() > 0:
+			return true
 
-	return _ticks_after_game_over > TICKS_BEFORE_STOP_AFTER_WIN
+	return false
+
+
+# Counts updates which are left for fireworks after a win.
+func _count_tick_after_game_over():
+	if _all_teams_finished() && _any_team_won():
+		_ticks_after_game_over += 1
 
 
 func _emit_simulation_stopped():
@@ -519,8 +540,7 @@ func _emit_simulation_stopped():
 	_simulation_is_stopped = true
 
 	if not SimBus.simulation_stopped.get_connections().is_empty():
-		var ticks_after_win: int = mini(_ticks_after_game_over, TICKS_BEFORE_STOP_AFTER_WIN)
-		SimBus.simulation_stopped.emit(_current_tick, ticks_after_win)
+		SimBus.simulation_stopped.emit(_current_tick, _ticks_after_game_over)
 
 
 func _update_state():
@@ -536,6 +556,8 @@ func _update_state():
 		_emit_simulation_stopped()
 
 		return
+
+	_count_tick_after_game_over()
 
 	_game_time.update(_tick_delta)
 
