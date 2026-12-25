@@ -18,7 +18,7 @@ def prepare(project: Path) -> None:
          "disable_stacking_behavior _capture_active_buff _stacking_result "
          "_active_was_replaced _new_buff_result _emit_buff_applied _do_stacking_behavior "
          "get_is_owned_by_tower get_tower_family get_tower_tier get_unique_name "
-         "add_event_handler add_event_on_cleanup"),
+         "add_event_handler add_event_on_cleanup add_event_on_damage set_buff_icon set_buff_tooltip"),
         ("class Buff extends Node:", "buffs/buff.gd",
          "_ready get_is_owned_by_tower get_tower_family get_tower_tier refresh_duration "
          "remove_buff purge_buff _emit_buff_removed _add_event_handler _add_periodic_event "
@@ -39,7 +39,7 @@ def prepare(project: Path) -> None:
          "_ready set_wait_time get_wait_time is_one_shot set_one_shot set_autostart "
          "has_autostart is_paused set_paused start update get_time_left get_uid"),
         ("class Modifier:", "buffs/modifier.gd", "add_modification get_modification_list"),
-        ("class Event:", "towers/event.gd", "_init"),
+        ("class Event:", "towers/event.gd", "_init get_target"),
         ("class Action:", "actions/action.gd",
          "capture_balances emit_economy_action_executed emit_economy_action_rejected "
          "capture_tower_identity emit_tower_lifecycle_action_executed"),
@@ -97,6 +97,7 @@ def _methods(source: str, names: str, *, static: bool = False) -> str:
 
 
 _FIELDS = {
+    "parasite": "tier sec nature strikes seen",
     "tower_lifecycle_action_executed": (
         "player_id action_type tower_uid tower_id tier family level preceding_uid"
     ),
