@@ -130,6 +130,10 @@ func run_test_horadric_tool() -> bool:
 	return ProjectSettings.get_setting("application/config/run_test_horadric_tool") as bool
 
 
+func run_test_game_over() -> bool:
+	return ProjectSettings.get_setting("application/config/run_test_game_over") as bool
+
+
 func run_test_tower_sprite_size() -> bool:
 	return ProjectSettings.get_setting("application/config/run_test_tower_sprite_size") as bool
 
