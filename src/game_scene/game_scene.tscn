@@ -1,4 +1,4 @@
-[gd_scene load_steps=49 format=3 uid="uid://ccr6p41srpf4p"]
+[gd_scene load_steps=50 format=3 uid="uid://ccr6p41srpf4p"]
 
 [ext_resource type="Script" path="res://src/game_scene/game_scene.gd" id="1_0wd1b"]
 [ext_resource type="Script" path="res://src/game_scene/manual_timer.gd" id="2_gestc"]
@@ -30,6 +30,7 @@
 [ext_resource type="PackedScene" uid="uid://4dakdefm73rd" path="res://src/ui/hud/builder_menu.tscn" id="26_2bi2s"]
 [ext_resource type="PackedScene" uid="uid://hiex318b5cvk" path="res://src/ui/game_menu/game_menu.tscn" id="26_xukvx"]
 [ext_resource type="PackedScene" uid="uid://u1yl8rbswhtp" path="res://src/ui/hud/tutorial_menu.tscn" id="27_vroom"]
+[ext_resource type="Script" path="res://src/map/creep_path_indicator.gd" id="28_crpth"]
 
 [sub_resource type="Curve2D" id="1"]
 _data = {
@@ -138,7 +139,7 @@ shader_parameter/vignette_intensity = 0.299
 shader_parameter/vignette_opacity = 0.742
 shader_parameter/vignette_rgb = Color(0, 0, 0.129412, 1)
 
-[node name="GameScene" type="Node" node_paths=PackedStringArray("_game_menu", "_hud", "_map_small", "_camera", "_camera_controller", "_team_container", "_game_start_timer", "_select_point_for_cast", "_select_target_for_cast", "_move_item", "_select_unit", "_build_tower", "_mouse_state", "_game_client", "_game_time", "_pause_shadow_rect", "_shadow_below_builder_menu", "_shadow_above_builder_menu", "_object_container", "_build_space", "_tutorial_menu", "_tutorial_controller", "_builder_menu", "_range_checker")]
+[node name="GameScene" type="Node" node_paths=PackedStringArray("_game_menu", "_hud", "_map_small", "_camera", "_camera_controller", "_team_container", "_game_start_timer", "_select_point_for_cast", "_select_target_for_cast", "_move_item", "_select_unit", "_build_tower", "_mouse_state", "_game_client", "_game_time", "_pause_shadow_rect", "_shadow_below_builder_menu", "_shadow_above_builder_menu", "_object_container", "_build_space", "_tutorial_menu", "_tutorial_controller", "_builder_menu", "_range_checker", "_creep_path_indicator")]
 process_mode = 3
 script = ExtResource("1_0wd1b")
 _game_menu = NodePath("UI/GameMenu")
@@ -165,6 +166,7 @@ _tutorial_menu = NodePath("UI/VBoxContainer/TutorialMenu")
 _tutorial_controller = NodePath("Gameplay/TutorialController")
 _builder_menu = NodePath("UI/BuilderMenu")
 _range_checker = NodePath("World/RangeChecker")
+_creep_path_indicator = NodePath("World/CreepPathIndicator")
 
 [node name="Gameplay" type="Node" parent="."]
 process_mode = 1
@@ -409,6 +411,9 @@ visible = false
 modulate = Color(1, 1, 1, 0.784314)
 z_index = 100
 _build_space = NodePath("../../Gameplay/BuildSpace")
+
+[node name="CreepPathIndicator" type="Node2D" parent="World"]
+script = ExtResource("28_crpth")
 
 [node name="UI" type="CanvasLayer" parent="."]
 

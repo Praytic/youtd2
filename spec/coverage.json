@@ -8,7 +8,7 @@
     },
     "Lockstep": {
       "properties": ["DesyncInv", "ExactlyOnceInv", "SealedInv", "HostAccountingInv"],
-      "events": ["action_appended", "action_dropped", "timeslot_sealed", "timeslots_delivered", "timeslots_received", "timeslots_acked", "tick_executed", "checksum_sent", "host_state_changed"],
+      "events": ["action_appended", "action_dropped", "timeslot_sealed", "timeslots_delivered", "timeslots_received", "timeslots_acked", "tick_executed", "simulation_stopped", "checksum_sent", "host_state_changed"],
       "paths": ["actions/action", "actions/action_chat", "game_scene/game_host", "game_scene/game_client"],
       "limits": "Checks slot ordering and update counts. The runtime smoke case isolates one turn and stubs game effects."
     },
@@ -312,6 +312,7 @@
     "items/item_drop",
     "items/tower_item_container",
     "map/buildable_area",
+    "map/creep_path_indicator",
     "map/map",
     "missions/instances/mission_120_in_60min",
     "missions/instances/mission_240_in_120min",
@@ -696,13 +697,21 @@
     "unit/selection_indicator"
   ],
   "rationales": {
+    "src/game_scene/game_scene.gd": {
+      "sha256": "a4a267a5439e23b480bb8c494bff17b074072470dd02995d729a2e793c13bdd3",
+      "reason": "The creep path indicator only draws local UI. The item stash scroll test runs only when config/run_test_item_stash_scroll is enabled. Normal Session behavior is unchanged. Adds a hook which runs the game over test only when config/run_test_game_over is enabled. The normal Session flow is unchanged."
+    },
+    "src/game_scene/game_client.gd": {
+      "sha256": "420567dee9cdeba2199e0fc8128ba12d9112e0bfa18e8371870c5e10837b3b94",
+      "reason": "Skips simulation updates and manual casts after every team has finished the game. Lockstep models the skipped updates. Other slot actions, checksums, lag and drop handling still run. The outcome of each team is already final, so Session and Consistency observations do not change. Towers covers ticks of a running match, where updates are unchanged."
+    },
     "src/singletons/sim_bus.gd": {
-      "sha256": "fea25490e628bc845980fb1592fd881390160c9226838150ff98b9808d0afdb1",
-      "reason": "Adds an observation-only Arcane Book award event checked by ArcaneBook replay; existing event payloads and producers are unchanged."
+      "sha256": "8bb0e9a59d34149a53f6419c3d7147d003e304f8e8d83fd6a8bb2c40dc00d4ca",
+      "reason": "Adds the simulation_stopped signal, which only Lockstep models. Existing signals are unchanged. Adds an observation-only Arcane Book award event checked by ArcaneBook replay; existing event payloads and producers are unchanged."
     },
     "src/singletons/trace_recorder.gd": {
-      "sha256": "98b33ae7808b3aaa95edf5107acc7fa710f3f0579a712b424527b53b08f30bcc",
-      "reason": "Adds an observation-only Arcane Book award event checked by ArcaneBook replay; existing event payloads and producers are unchanged."
+      "sha256": "8740d207a53c9b764a98780552925116aec5343f73fba2810a7616a38ff4fc26",
+      "reason": "Adds one line for simulation_stopped, which only Lockstep models. Existing lines are unchanged. Adds an observation-only Arcane Book award event checked by ArcaneBook replay; existing event payloads and producers are unchanged."
     }
   }
 }

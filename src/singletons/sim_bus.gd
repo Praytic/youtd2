@@ -65,6 +65,14 @@ signal timeslots_acked(tick: int, player_id: int, acked_ticks: Array[int])
 # client builds both arrays only when a subscriber
 # listens.
 signal tick_executed(tick: int, action_count: int, player_ids: Array[int], action_types: Array[int], paused: bool)
+# Client skipped its first simulation update because the
+# game is over for all teams. tick is the tick whose
+# update was skipped, and it still executed its slot.
+# ticks_after_win counts the updates which were left for
+# the fireworks, so it is 0 after a loss. Maps to the
+# first Lockstep spec ClientTick which is stopped by
+# game over.
+signal simulation_stopped(tick: int, ticks_after_win: int)
 # Client sent its game state checksum for this tick
 # to the host, for desync detection. checksum_hex is
 # the MD5 checksum as a hex string. No spec action
