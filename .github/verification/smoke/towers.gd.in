@@ -293,7 +293,7 @@ class VectorUtils:
 class Effect:
 	const Z_INDEX_BELOW_TOWERS := 0
 
-	static func create_simple_at_unit(_path, _unit, _part) -> int:
+	static func create_simple_at_unit(_path, _unit, _part = 0) -> int:
 		return 0
 
 	static func create_simple_at_unit_attached(_path, _unit, _part, _z) -> int:
