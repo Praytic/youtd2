@@ -2,7 +2,7 @@
   "models": {
     "Lockstep": {
       "properties": ["DesyncInv", "ExactlyOnceInv", "SealedInv", "HostAccountingInv"],
-      "events": ["action_appended", "action_dropped", "timeslot_sealed", "timeslots_delivered", "timeslots_received", "timeslots_acked", "tick_executed", "checksum_sent", "host_state_changed"],
+      "events": ["action_appended", "action_dropped", "timeslot_sealed", "timeslots_delivered", "timeslots_received", "timeslots_acked", "tick_executed", "simulation_stopped", "checksum_sent", "host_state_changed"],
       "paths": ["actions/action", "actions/action_chat", "game_scene/game_host", "game_scene/game_client"],
       "limits": "Checks slot ordering and update counts. The runtime smoke case isolates one turn and stubs game effects."
     },
@@ -693,9 +693,21 @@
     "unit/selection_indicator"
   ],
   "rationales": {
+    "src/game_scene/game_client.gd": {
+      "sha256": "420567dee9cdeba2199e0fc8128ba12d9112e0bfa18e8371870c5e10837b3b94",
+      "reason": "Skips simulation updates and manual casts after every team has finished the game. Lockstep models the skipped updates. Other slot actions, checksums, lag and drop handling still run. The outcome of each team is already final, so Session and Consistency observations do not change. Towers covers ticks of a running match, where updates are unchanged."
+    },
     "src/game_scene/game_scene.gd": {
-      "sha256": "fe16477e40edbaee0dcbfbd9496fa857176234fa8a7fc48d7708a14ded929267",
-      "reason": "The creep path indicator only draws local UI. The item stash scroll test runs only when config/run_test_item_stash_scroll is enabled. Normal Session behavior is unchanged."
+      "sha256": "a4a267a5439e23b480bb8c494bff17b074072470dd02995d729a2e793c13bdd3",
+      "reason": "Adds a hook which runs the game over test only when config/run_test_game_over is enabled. The normal Session flow is unchanged."
+    },
+    "src/singletons/sim_bus.gd": {
+      "sha256": "c289a4843e80ccb60681d833c67672c8ee4c2e2cfbd9810f1608759bd184a00d",
+      "reason": "Adds the simulation_stopped signal, which only Lockstep models. Existing signals are unchanged."
+    },
+    "src/singletons/trace_recorder.gd": {
+      "sha256": "574c996423d60a6cfd00659451d06c56d3c53f441594058e1ed1bdf2a11cb245",
+      "reason": "Adds one line for simulation_stopped, which only Lockstep models. Existing lines are unchanged."
     }
   }
 }

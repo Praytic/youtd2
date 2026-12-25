@@ -23,6 +23,8 @@ signal received_first_timeslot()
 const TIMESLOT_BUFFER_SIZE_LOWERING_FACTOR: float = 0.4
 const PING_HISTORY_SIZE: int = 10
 const TICKS_PER_SECOND: int = 30
+# Leaves enough time for fireworks after victory
+const TICKS_BEFORE_STOP_AFTER_WIN: int = TICKS_PER_SECOND * 6
 const CHECKSUM_PERIOD_TICKS: int = TICKS_PER_SECOND * GameHost.MULTIPLAYER_TURN_LENGTH
 
 var _tick_delta: float
@@ -41,6 +43,8 @@ var _time_when_sent_ping: int = 0
 var _ping_history: Array = [0]
 var _received_any_timeslots: bool = false
 var _paused_by_host: bool = false
+var _ticks_after_game_over: int = 0
+var _simulation_is_stopped: bool = false
 var _last_received_timeslot_list: Array = []
 # Store checksum data for desync debugging: {tick -> checksum_data_dict}
 var _checksum_data_map: Dictionary = {}
@@ -469,12 +473,74 @@ func _execute_action(action: Dictionary):
 		Action.Type.RESEARCH_ELEMENT: ActionResearchElement.execute(action, player)
 		Action.Type.ROLL_TOWERS: ActionRollTowers.execute(action, player)
 		Action.Type.START_NEXT_WAVE: ActionStartNextWave.execute(action, player)
-		Action.Type.AUTOCAST: ActionAutocast.execute(action, player)
+		Action.Type.AUTOCAST:
+#			NOTE: actions are executed before the update, so
+#			need to check this here as well. Otherwise manual
+#			casts would still work after the game is over.
+			if !_game_is_stopped_by_game_over():
+				ActionAutocast.execute(action, player)
 		Action.Type.FOCUS_TARGET: ActionFocusTarget.execute(action, player)
 		Action.Type.CHANGE_BUFFGROUP: ActionChangeBuffgroup.execute(action, player)
 		Action.Type.SELECT_WISDOM_UPGRADES: ActionSelectWisdomUpgrades.execute(action, player)
 		Action.Type.SELECT_UNIT: ActionSelectUnit.execute(action, player)
 		Action.Type.SORT_ITEM_STASH: ActionSortItemStash.execute(action, player)
+
+
+# Time and abilities stop when the game is over. If this is
+# not done, it's possible to farm gold and exp endlessly.
+# Player can still look around and use menus.
+#
+# NOTE: this f-n uses only state which is same for all
+# clients, so it's safe for multiplayer. In a match with
+# multiple teams, game continues while any team is playing.
+#
+# NOTE: this f-n doesn't change state, so it can be called
+# any number of times per tick. It returns true if the
+# update of the current tick will be skipped.
+func _game_is_stopped_by_game_over() -> bool:
+	if !_all_teams_finished():
+		return false
+
+	if !_any_team_won():
+		return true
+
+	return _ticks_after_game_over >= TICKS_BEFORE_STOP_AFTER_WIN
+
+
+func _all_teams_finished() -> bool:
+	var player_list: Array[Player] = PlayerManager.get_player_list()
+	if player_list.is_empty():
+		return false
+
+	for player in player_list:
+		if !player.get_team().finished_the_game():
+			return false
+
+	return true
+
+
+func _any_team_won() -> bool:
+	for player in PlayerManager.get_player_list():
+		if player.get_team().get_lives_percent() > 0:
+			return true
+
+	return false
+
+
+# Counts updates which are left for fireworks after a win.
+func _count_tick_after_game_over():
+	if _all_teams_finished() && _any_team_won():
+		_ticks_after_game_over += 1
+
+
+func _emit_simulation_stopped():
+	if _simulation_is_stopped:
+		return
+
+	_simulation_is_stopped = true
+
+	if not SimBus.simulation_stopped.get_connections().is_empty():
+		SimBus.simulation_stopped.emit(_current_tick, _ticks_after_game_over)
 
 
 func _update_state():
@@ -485,6 +551,13 @@ func _update_state():
 #	timeslots.
 	if _paused_by_host:
 		return
+
+	if _game_is_stopped_by_game_over():
+		_emit_simulation_stopped()
+
+		return
+
+	_count_tick_after_game_over()
 
 	_game_time.update(_tick_delta)
 
