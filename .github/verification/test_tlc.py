@@ -98,8 +98,8 @@ class TLCVerificationTests(unittest.TestCase):
         # Skill models run in a parent job and have separate registration tests.
         from tlc import family_suite as suite
         checks = list(suite())
-        self.assertEqual(len({check.config for check in checks}), 34)
-        self.assertEqual(len(checks), 40)
+        self.assertEqual(len({check.config for check in checks}), 37)
+        self.assertEqual(len(checks), 43)
         self.assertEqual(sum(check.invariant is not None for check in checks), 10)
 
 

@@ -105,6 +105,10 @@ signal economy_action_executed(
 	balances_before: Array[int],
 	balances_after: Array[int],
 )
+# Arcane Book of Power awarded tomes to its owner.
+# Counts are the owner's balances before and after clamping.
+signal arcane_book_tomes_awarded(player_id: int, item_uid: int, tomes_before: int, tomes_after: int)
+
 # An economy action failed its verify step and ran
 # nothing, so the player balances are unchanged. The
 # fields match economy_action_executed, with the one
