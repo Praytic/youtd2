@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DESIGN = {
     "Consistency": ("Consistency",),
     "Economy": ("Economy", "EconomyRandom"),
-    "Lockstep": ("Lockstep",),
+    "Lockstep": ("Lockstep", "LockstepGameOver", "LockstepGameOverPause"),
     "Session": ("Session", "SessionOnline"),
     "Towers": ("Towers",),
     "Multicrit": ("Multicrit",),
@@ -27,7 +27,7 @@ DESIGN = {
 SAMPLES = {
     "Consistency": ("ConsistencyTrace",),
     "Economy": ("EconomyTrace", "EconomyTraceRandom"),
-    "Lockstep": ("LockstepTrace",),
+    "Lockstep": ("LockstepTrace", "LockstepTraceGameOver", "LockstepTraceLoss", "LockstepTraceLossAfterWin"),
     "Session": ("SessionTrace", "SessionTraceOnline"),
     "Towers": ("TowersTrace",),
     "Multicrit": ("MulticritTrace",),
@@ -41,6 +41,14 @@ BAD_RECORDS = {
     "Towers": 10,
     "Multicrit": 3,
     "Waves": 21,
+}
+# Bad configs in addition to <family>TraceBad, with the record each must fail on.
+EXTRA_BAD_RECORDS = {
+    "Lockstep": {
+        "LockstepTraceGameOverBad": 7,
+        "LockstepTraceLossBad": 7,
+        "LockstepTraceLossAfterWinBad": 7,
+    },
 }
 FINDINGS = {
     "Consistency": ("AllViewsAgreeOnDropsInv", "NoSilentDropInv", "CheckedDivergenceDetectedInv"),
@@ -84,6 +92,8 @@ def suite():
         trace = f"{family}Trace"
         yield from (Check(family, name, trace) for name in SAMPLES[family])
         yield Check(family, f"{trace}Bad", trace, record=BAD_RECORDS[family])
+        for name, record in EXTRA_BAD_RECORDS.get(family, {}).items():
+            yield Check(family, name, trace, record=record)
         for invariant in FINDINGS.get(family, ()):
             yield Check(family, f"{family}Findings", family, invariant=invariant)
 

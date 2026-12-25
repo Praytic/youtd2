@@ -121,7 +121,7 @@ jobs:
       - name: Check the design and trace models
         run: |
           timeout=420
-          if [[ "$FAMILY" == Towers ]]; then
+          if [[ "$FAMILY" == Towers || "$FAMILY" == Lockstep ]]; then
             timeout=1200
           fi
           python3 .github/verification/tlc.py --jar "$RUNNER_TEMP/tla2tools.jar" \
