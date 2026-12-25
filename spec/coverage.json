@@ -2,7 +2,7 @@
   "models": {
     "Lockstep": {
       "properties": ["DesyncInv", "ExactlyOnceInv", "SealedInv", "HostAccountingInv"],
-      "events": ["action_appended", "action_dropped", "timeslot_sealed", "timeslots_delivered", "timeslots_received", "timeslots_acked", "tick_executed", "checksum_sent", "host_state_changed"],
+      "events": ["action_appended", "action_dropped", "timeslot_sealed", "timeslots_delivered", "timeslots_received", "timeslots_acked", "tick_executed", "simulation_stopped", "checksum_sent", "host_state_changed"],
       "paths": ["actions/action", "actions/action_chat", "game_scene/game_host", "game_scene/game_client"],
       "limits": "Checks slot ordering and update counts. The runtime smoke case isolates one turn and stubs game effects."
     },
@@ -313,6 +313,7 @@
     "items/item_drop",
     "items/tower_item_container",
     "map/buildable_area",
+    "map/creep_path_indicator",
     "map/map",
     "missions/instances/mission_120_in_60min",
     "missions/instances/mission_240_in_120min",
@@ -697,13 +698,21 @@
     "unit/selection_indicator"
   ],
   "rationales": {
+    "src/game_scene/game_scene.gd": {
+      "sha256": "a4a267a5439e23b480bb8c494bff17b074072470dd02995d729a2e793c13bdd3",
+      "reason": "The creep path indicator only draws local UI. The item stash scroll test runs only when config/run_test_item_stash_scroll is enabled. Normal Session behavior is unchanged. Adds a hook which runs the game over test only when config/run_test_game_over is enabled. The normal Session flow is unchanged."
+    },
+    "src/game_scene/game_client.gd": {
+      "sha256": "420567dee9cdeba2199e0fc8128ba12d9112e0bfa18e8371870c5e10837b3b94",
+      "reason": "Skips simulation updates and manual casts after every team has finished the game. Lockstep models the skipped updates. Other slot actions, checksums, lag and drop handling still run. The outcome of each team is already final, so Session and Consistency observations do not change. Towers covers ticks of a running match, where updates are unchanged."
+    },
     "src/singletons/sim_bus.gd": {
-      "sha256": "bba3b179c34b9524d4dc6cb692f9118f7a09e7a2da62604347d7d3f33b7a6b43",
-      "reason": "Adds only the ordinary regeneration observation; existing events and subscribers remain unchanged."
+      "sha256": "9b68a1ff61d117c6f7f5be417f1591e1eed70773547d674be12c6b2e334d8b50",
+      "reason": "Adds the simulation_stopped signal, which only Lockstep models. Existing signals are unchanged. Adds only the ordinary regeneration observation; existing events and subscribers remain unchanged."
     },
     "src/singletons/trace_recorder.gd": {
-      "sha256": "47cbd70132b41a985f96deb1f3a033c89ad058a098df0a402062ac8a4da88aa6",
-      "reason": "Adds only the ordinary regeneration observation; existing events and subscribers remain unchanged."
+      "sha256": "9df609ca235a711e2d9b8443651c48ff07ce23322346f77055088e2fde0e09da",
+      "reason": "Adds one line for simulation_stopped, which only Lockstep models. Existing lines are unchanged. Adds only the ordinary regeneration observation; existing events and subscribers remain unchanged."
     }
   }
 }
