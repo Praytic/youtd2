@@ -38,6 +38,7 @@ const INTERFACE_SIZE_DICT: Dictionary = {
 	InterfaceSize.MEDIUM: 1.0,
 	InterfaceSize.LARGE: 1.25
 }
+const SHOW_CREEP_PATH: String = "show_creep_path"
 const SHOW_TUTORIAL_ON_START: String = "show_tutorial_on_start"
 const CACHED_GAME_DIFFICULTY: String = "CACHED_GAME_DIFFICULTY"
 const CACHED_GAME_MODE: String = "CACHED_GAME_MODE"
@@ -71,6 +72,7 @@ var _default_value_map: Dictionary = {
 	COMBAT_LOG_X: 20.0,
 	COMBAT_LOG_Y: 600.0,
 	INTERFACE_SIZE: InterfaceSize.MEDIUM as float,
+	SHOW_CREEP_PATH: true,
 	SHOW_TUTORIAL_ON_START: true,
 	CACHED_GAME_DIFFICULTY: "beginner",
 	CACHED_GAME_MODE: "random_with_upgrades",
