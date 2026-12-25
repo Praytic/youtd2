@@ -72,11 +72,18 @@ def prepare(project, network=False):
     client_code += '@rpc("authority", "call_local", "reliable")\n'
     client_code += extract(client, "func receive_timeslots") + extract(client, "func _do_tick")
     if network:
+        client_code += "func _update_state():\n\tpass\n"
         client_code += (HERE / "smoke/hud.gd.in").read_text()
         for name in ("set_lagging_players", "receive_drop_player_notification"):
             client_code += '@rpc("authority", "call_local", "reliable")\n'
             client_code += extract(client, "func " + name)
     else:
+        client_code += (HERE / "smoke/lockstep_game_over.gd.in").read_text() + "\n"
+        for name in ("TICKS_PER_SECOND", "TICKS_BEFORE_STOP_AFTER_WIN"):
+            client_code += extract(client, "const " + name)
+        for name in ("_game_is_stopped_by_game_over", "_all_teams_finished", "_any_team_won",
+                     "_count_tick_after_game_over", "_emit_simulation_stopped", "_update_state"):
+            client_code += extract(client, "func " + name)
         client_code += ('@rpc("authority", "call_local", "reliable")\n'
                         'func set_lagging_players(_names: Array):\n\tpass\n')
     (project / "client.gd").write_text(client_code)

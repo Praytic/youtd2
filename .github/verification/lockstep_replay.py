@@ -11,7 +11,7 @@ import tempfile
 SPEC = Path(__file__).resolve().parents[2] / "spec"
 CLIENT = {"1": "TraceClient", "2": "OtherClient"}
 # The smoke run has one turn, two indexed actions and a single tick in each
-# batch. Require all milestones, including the final drop. Only bounded
+# batch. Require all milestones, including the first skipped update after loss. Only bounded
 # captures below enter TLA+ source. Checksum contents and chat text are
 # outside the model.
 ACTION_TYPE = r"[1-9]|1[0-9]|2[0-4]"  # Action.Type, excluding NONE
@@ -39,6 +39,7 @@ SCENARIO = (
     ("timeslots_acked", 1, r"player_id=(?P<player>1) acked_count=1 acked_ticks=(?P<batch>0)"),
     ("host_state_changed", 1, r"host_state=(?P<hostState>1) lagging_count=1 lagging_player_ids=2"),
     ("action_dropped", 1, submission(2, 5) + r" host_state=(?P<hostState>1)"),
+    ("simulation_stopped", 1, r"ticks_after_win=(?P<winTicks>0)"),
 )
 
 
@@ -60,12 +61,12 @@ def parse_log(path):
             records.append(
                 f'[event |-> "{event}", tick |-> {tick}, player |-> {CLIENT[fields.get("player", "1")]}, '
                 f'actionType |-> {fields.get("actionType", 0)}, slotLength |-> {fields.get("slotLength", 0)}, '
-                f'hostState |-> {fields.get("hostState", 0)}, count |-> {len(actions)}, '
+                f'hostState |-> {fields.get("hostState", 0)}, count |-> {fields.get("winTicks", len(actions))}, '
                 f'actions |-> <<{", ".join(actions)}>>, batch |-> {{{fields.get("batch", "")}}}, '
                 f'paused |-> {fields.get("paused", "false").upper()}]'
             )
         if log.read(1):
-            raise ValueError("unexpected data after final action_dropped")
+            raise ValueError("unexpected data after final simulation_stopped")
     return "<<\n" + ",\n".join(records) + "\n>>"
 
 
@@ -77,8 +78,12 @@ def replay(log, jar):
 def check_trace(family, trace, jar, *, online=False, diagnostics=None):
     """Bind only the observed records, keeping all invariants and properties."""
     name = f"{family}Trace"
-    config = (SPEC / (name + ("Online.cfg" if online else ".cfg"))).read_text(encoding="utf8")
-    binding = "Trace <- " + ("OnlineSampleTrace" if online else "SampleTrace")
+    # The Lockstep runtime scenario drives loss with its first update.
+    # Use the existing loss configuration, preserving all trace invariants.
+    suffix = "Loss.cfg" if family == "Lockstep" else ("Online.cfg" if online else ".cfg")
+    config = (SPEC / (name + suffix)).read_text(encoding="utf8")
+    binding = "Trace <- " + ("LossTrace" if family == "Lockstep" else
+                             ("OnlineSampleTrace" if online else "SampleTrace"))
     if config.count(binding) != 1:
         raise ValueError(f"cannot replace {binding} in {name}")
     with tempfile.TemporaryDirectory() as directory:

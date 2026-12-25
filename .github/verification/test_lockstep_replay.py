@@ -21,6 +21,7 @@ checksum_sent tick=0 checksum=0123456789abcdef0123456789abcdef
 timeslots_acked tick=1 player_id=1 acked_count=1 acked_ticks=0
 host_state_changed tick=1 host_state=1 lagging_count=1 lagging_player_ids=2
 action_dropped tick=1 player_id=2 action_type=5 slot_length=0 host_state=1
+simulation_stopped tick=1 ticks_after_win=0
 """
 JAR = os.environ.get("TLA2TOOLS_JAR")
 
@@ -65,6 +66,8 @@ class ReplayTest(unittest.TestCase):
             ("player_id=2", "player_id=3"), ("batch_ticks=0", "batch_ticks=0,0"),
             ("checksum=0", "checksum="), ("paused=false", "paused=FALSE"),
             ("action_type=5", "action_type=5 action_type=2"), ("lagging_count=1", "lagging_count=0"),
+            ("simulation_stopped tick=1", "simulation_stopped tick=0"),
+            ("ticks_after_win=0", "ticks_after_win=1"),
         ):
             with self.subTest(field=old), self.assertRaises(ValueError):
                 replay.parse_log(self.write(LOG.replace(old, new, 1)))

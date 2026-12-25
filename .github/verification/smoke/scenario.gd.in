@@ -14,5 +14,18 @@ func _ready():
 	if not host._player_timeslot_send_queue[1].is_empty():
 		get_tree().quit(1)
 		return
+	# The update at tick zero ended the match. The first skipped tick must
+	# emit exactly one recorded stop, while the client continues ticking.
+	if not host.Team.defeated or client._game_time.updates != 1 or client._simulation_is_stopped:
+		get_tree().quit(1)
+		return
+	client._do_tick()
+	if not client._simulation_is_stopped or client._current_tick != 2 or client._game_time.updates != 1:
+		get_tree().quit(1)
+		return
+	client._do_tick()
+	if client._current_tick != 3 or client._game_time.updates != 1 or client._ticks_after_game_over != 0:
+		get_tree().quit(1)
+		return
 	print("LOCKSTEP_SCENARIO_COMPLETE")
 	get_tree().quit()
