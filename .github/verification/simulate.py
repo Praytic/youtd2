@@ -64,6 +64,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         run(args.family, args.godot, args.jar, args.output)
+        if args.family == "Towers":
+            run("Parasite", args.godot, args.jar, args.output / "parasite")
         if args.family == "Session":
             run(args.family, args.godot, args.jar, args.output / "online", online=True)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as error:

@@ -86,7 +86,8 @@ class Check:
         return self.record is None and self.invariant is None
 
 
-def suite():
+def family_suite():
+    """Checks defined by the top-level family tables."""
     for family, configs in DESIGN.items():
         yield from (Check(family, name, family) for name in configs)
         trace = f"{family}Trace"
@@ -96,6 +97,15 @@ def suite():
             yield Check(family, name, trace, record=record)
         for invariant in FINDINGS.get(family, ()):
             yield Check(family, f"{family}Findings", family, invariant=invariant)
+
+
+def suite():
+    yield from family_suite()
+    # Run skill checks in the existing Towers job without multiplying
+    # the lifecycle model's state space by the skill's timers.
+    yield Check("Towers", "Parasite", "Parasite")
+    yield Check("Towers", "ParasiteTrace", "ParasiteTrace")
+    yield Check("Towers", "ParasiteTraceBad", "ParasiteTrace", record=4)
 
 
 def read_configs(spec, checks):

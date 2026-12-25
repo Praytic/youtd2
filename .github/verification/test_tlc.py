@@ -2,7 +2,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from tlc import Check, cache_key, classify, isolated_config, read_configs, suite
+from tlc import Check, ROOT, cache_key, classify, isolated_config, read_configs, suite
 
 
 def message(code, severity, body):
@@ -90,6 +90,13 @@ class TLCVerificationTests(unittest.TestCase):
         self.assertNotEqual(original, cache_key(new_expectation, b"config", modules, {"jar": "first"}))
 
     def test_suite_classifies_every_config(self):
+        registered = list(suite())
+        read_configs(ROOT / "spec", registered)
+        self.assertEqual(len({check.name for check in registered}), len(registered))
+
+    def test_family_table_counts(self):
+        # Skill models run in a parent job and have separate registration tests.
+        from tlc import family_suite as suite
         checks = list(suite())
         self.assertEqual(len({check.config for check in checks}), 37)
         self.assertEqual(len(checks), 43)
