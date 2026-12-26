@@ -260,7 +260,7 @@ func _run():
 	team._start_wave_action_cooldown_timer = _make_timer(team)
 	team.set_autospawn_time(3.0)
 	var players: Array[Player] = [_add_player(team, 1), _add_player(team, 2)]
-	if SCENARIO == "failed":
+	if SCENARIO in ["failed", "progress_missing"]:
 		# The second creep resolves to a scene the fixture never registers.
 		players[0]._wave_spawner.get_wave(1)._creep_combination[1] = CreepSize.enm.AIR
 
@@ -269,6 +269,9 @@ func _run():
 	add_child(attacker)
 	team.start_first_wave()
 	_finish_spawning(players)
+	if SCENARIO in ["progress_ok", "progress_missing"]:
+		_observe_progress(team, players)
+		return
 	if SCENARIO == "failed":
 		var stalled = players[0]._wave_spawner._creep_spawner
 		if stalled._creep_index != 1 or stalled._current_wave.state != Wave.State.SPAWNING \
@@ -405,6 +408,28 @@ func _finish_spawning(players: Array[Player]):
 	for player in players:
 		var timer = player._wave_spawner._creep_spawner._timer_between_creeps
 		timer.update(3.0)
+
+func _observe_progress(team: Team, players: Array[Player]):
+	# Sample both players and an independent ManualTimer. Paused samples
+	# must not count as opportunities for either spawner to advance.
+	var clock = _make_timer(team)
+	clock.start(10.0)
+	var recorder = SimBus.get_children().filter(func(child):
+		return child.get_script() == SimBus.TRACE_RECORDER_SCRIPT
+	).front()
+	for paused in [false, true, true, false, false]:
+		clock.set_paused(paused)
+		clock.update(1.0)
+		for player in players:
+			var spawner = player._wave_spawner._creep_spawner
+			var timer = spawner._timer_between_creeps
+			timer.set_paused(paused)
+			timer.update(1.0)
+			var wave = spawner._current_wave
+			recorder._write_line("spawn_sample player=%d level=%d index=%d state=%d stopped=%s paused=%s elapsed=%d" % [
+				player.get_id(), wave.get_level(), spawner._creep_index, wave.state,
+				str(timer.is_stopped()), str(paused), int(10.0 - clock.get_time_left())])
+	_end(true, "")
 
 func _kill(creep: Creep, attacker: Unit):
 	creep.set_health(0.0)
