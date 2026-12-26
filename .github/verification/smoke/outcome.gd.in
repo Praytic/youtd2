@@ -1,0 +1,76 @@
+extends "res://session.gd"
+
+class Player extends RefCounted:
+	@Player@
+
+	func _init(id: int):
+		_id = id
+
+class PlayerManager:
+	static var local_player: Player
+
+	static func get_local_player() -> Player:
+		return local_player
+
+class Config:
+	static func unlimited_portal_lives() -> bool:
+		return false
+
+class Globals:
+	static func game_is_neverending() -> bool:
+		return false
+
+class Creep extends Node:
+	func get_player() -> Player:
+		return null
+	func remove_from_game():
+		pass
+
+class Utils:
+	static func get_creep_list() -> Array[Creep]:
+		return []
+
+class Messages:
+	static func add_normal(_player: Player, _message: String):
+		pass
+
+class Team extends Node:
+	var _next_wave_timer := Timer.new()
+	@Team@
+
+	func _init(team_id: int, player: Player):
+		_id = team_id
+		_player_list.append(player)
+		add_child(_next_wave_timer)
+
+	func convert_local_player_score_to_exp():
+		pass
+
+var signals_seen: Array[String] = []
+
+func _ready():
+	if not run_lagging_session():
+		get_tree().quit(1)
+		return
+	var local_player := Player.new(1)
+	var other_player := Player.new(2)
+	PlayerManager.local_player = local_player
+	var home := Team.new(1, local_player)
+	var other := Team.new(2, other_player)
+	add_child(home)
+	add_child(other)
+	other.game_lose.connect(func(): signals_seen.append("other team"))
+	other_player.game_lose.connect(func(): signals_seen.append("other player"))
+	home.game_lose.connect(func(): signals_seen.append("local team"))
+	local_player.game_lose.connect(func(): signals_seen.append("local player"))
+	SimBus.local_game_outcome_observed.connect(
+		func(_player, _team, _outcome, _finished, _neverending): signals_seen.append("local observation")
+	)
+	other.modify_lives(-100.0)
+	home.modify_lives(-100.0)
+	if signals_seen != ["other team", "other player", "local team", "local observation", "local player"] \
+			or not home.finished_the_game() or not other.finished_the_game():
+		get_tree().quit(1)
+		return
+	print("SESSION_SCENARIO_COMPLETE")
+	get_tree().quit()

@@ -1,6 +1,7 @@
-"""Record and replay a two-player wave lifecycle under Godot."""
+"""Record and replay two-player wave lifecycles under Godot."""
 
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 import re
 from textwrap import indent
@@ -108,8 +109,10 @@ SOURCES = {
     },
     "Unit": {
         "unit/unit.gd": (
-            "signal kill", "signal death", "signal health_changed", "var _base_health",
+            "signal kill", "signal death", "signal health_changed", "signal mana_changed", "var _base_health",
             "var _health", "var _lowest_health", "var _kill_count", "var _player",
+            "var _uid", "var _base_armor", "var _mana", "func get_uid", "func get_mana",
+            "func get_base_armor", "func set_base_armor", "func subtract_mana", "func set_mana",
             "func get_player", "func remove_from_game", "func _killed_by_unit", "func _accept_kill",
             "func _get_bounty_for_target", "func get_damage_done", "func set_health",
             "func set_base_health", "func get_base_health", "func get_overall_health",
@@ -121,14 +124,22 @@ SOURCES = {
             "var _current_path_index", "var _spawn_level", "var _portal_damage_multiplier",
             "func set_properties", "func get_damage_to_portal", "func _move",
             "func _deal_damage_to_portal", "func get_base_bounty_value",
-            "func get_size_including_challenge_sizes", "func get_spawn_level",
+            "func get_size_including_challenge_sizes", "func get_spawn_level", "func get_size",
+            "func get_category", "func get_move_path", "func get_armor_type", "func set_portal_damage_multiplier",
+        ),
+    },
+    "CreepCorpse": {"creeps/creep_corpse.gd": ("var _creep_uid", "func get_creep_uid")},
+    "CreepNecromancer": {
+        "creeps/special_buffs/creep_necromancer.gd": (
+            "const RAISE_DELAY", "const RAISE_MANA_COST", "func necromancer_aura_bt_on_death",
         ),
     },
 }
 
 
-def prepare(project: Path):
+def prepare(project: Path, *, scenario="victory"):
     script = (HERE / "smoke/waves.gd.in").read_text()
+    script = script.replace("@scenario@", scenario)
     for name, source_methods in SOURCES.items():
         sections = []
         for path, declarations in source_methods.items():
@@ -143,6 +154,7 @@ WAVE_COUNT = 2
 CREEPS_PER_WAVE = 2
 INIT_LIVES = 2
 RAW_INIT_LIVES = Decimal(100)
+WAVE_STATES = {1: '"Spawning"', 2: '"Spawned"', 3: '"Finished"'}
 INTEGER = r"(0|[1-9][0-9]{0,8})"
 DECIMAL = r"(-?(?:0|[1-9][0-9]{0,8})(?:\.[0-9]{1,15})?)"
 SCHEMAS = {
@@ -150,7 +162,10 @@ SCHEMAS = {
     "creep_spawned": (
         rf"player_id={INTEGER} level={INTEGER} creep_index={INTEGER} creep_count={INTEGER}"
     ),
-    "lives_changed": rf"amount={DECIMAL} lives={DECIMAL}->{DECIMAL} finished=false",
+    "creep_spawn_failed": (
+        rf"player_id={INTEGER} level={INTEGER} creep_index={INTEGER} creep_count={INTEGER}"
+    ),
+    "lives_changed": rf"amount={DECIMAL} lives={DECIMAL}->{DECIMAL} finished=(true|false)",
     "creep_leaked": rf"player_id={INTEGER} level={INTEGER} damage_to_portal={DECIMAL} lives_after={DECIMAL}",
     "creep_killed": rf"player_id={INTEGER} level={INTEGER} bounty={INTEGER} lives_after={DECIMAL}",
     "wave_income_paid": (
@@ -158,7 +173,9 @@ SCHEMAS = {
         rf"gold_centi={INTEGER}->{INTEGER}"
     ),
     "game_won": rf"level={INTEGER} lives={DECIMAL} finished_before=false",
+    "game_lost": rf"level={INTEGER} lives={DECIMAL} finished_before=false",
     "creep_removed": rf"level={INTEGER} alive_count={INTEGER} wave_state={INTEGER}",
+    "child_creep_created": rf"player_id={INTEGER} level={INTEGER} kind=necromancer",
 }
 
 
@@ -173,19 +190,23 @@ def _record(event, player, level, **values):
     return "[" + ", ".join(f"{key} |-> {value}" for key, value in fields.items()) + "]"
 
 
-def convert(lines: list[str]) -> list[str]:
+def convert(lines: list[str], *, scenario="victory") -> list[str]:
     """Merge the recorder's synchronous removal clusters for WavesTrace.
 
-    This adapter accepts the two-wave victory scenario. Curve damage stays
-    exact in the log checks and each non-final leak becomes one spec life.
+    Curve damage stays exact in the log checks and each non-final leak
+    becomes one spec life. The final leak drains the remaining spec lives.
     """
     records = []
     spawned = {}
     removed = {}
+    final_spawn_order = []
     level = 0
     lives = INIT_LIVES
     raw_lives = RAW_INIT_LIVES
     won = False
+    lost = False
+    failed = False
+    child_killed = False
     position = 0
 
     def peek():
@@ -209,7 +230,7 @@ def convert(lines: list[str]) -> list[str]:
 
     while position < len(lines):
         event = peek()
-        require(not won, "unexpected event after victory")
+        require(not (won or lost), "unexpected event after game outcome")
         if event == "wave_started":
             player_text, level_text, source = take(event)
             player, event_level = int(player_text), int(level_text)
@@ -233,15 +254,73 @@ def convert(lines: list[str]) -> list[str]:
                 "spawn index or wave composition mismatch",
             )
             spawned[key] += 1
+            if level == WAVE_COUNT:
+                final_spawn_order.append(player)
             records.append(_record(event, player, level, creepIndex=index, creepCount=count))
+            continue
+
+        if event == "creep_spawn_failed":
+            player, event_level, index, count = map(int, take(event))
+            require(
+                scenario == "failed" and not failed and (player, event_level, index) == (1, 1, 1)
+                and level == event_level and spawned.get((player, level)) == index
+                and count == CREEPS_PER_WAVE,
+                "unexpected failed spawn position or wave composition",
+            )
+            failed = True
+            records.append(_record(event, player, level, creepIndex=index, creepCount=count))
+            continue
+
+        if event == "game_lost":
+            loss_level, zero_lives = take(event)
+            require(
+                scenario == "loss" and level == int(loss_level) == WAVE_COUNT
+                and Decimal(zero_lives) == 0 and lives == INIT_LIVES - 1
+                and spawned.get((1, level)) == CREEPS_PER_WAVE and spawned.get((2, level)) == 1
+                and all(removed[(player, level)] == 0 for player in PLAYERS),
+                "unexpected final-wave loss or spawn progress",
+            )
+            # Loss clears the world synchronously, in insertion order, before
+            # Creep emits the leak. Only the last removal per owner survives
+            # in the replay record. Check the rest of the cascade here.
+            remaining = {player: spawned[(player, level)] for player in PLAYERS}
+            post_cascade = {}
+            for player in final_spawn_order:
+                removed_level, alive_after, state = map(int, take("creep_removed"))
+                remaining[player] -= 1
+                expected_state = 1 if spawned[(player, level)] < CREEPS_PER_WAVE else (
+                    2 if remaining[player] else 3
+                )
+                require(
+                    removed_level == level and alive_after == remaining[player] and state == expected_state,
+                    "invalid removal in loss cascade",
+                )
+                post_cascade[player] = (alive_after, state)
+            amount_text, before_text, after_text, finished = take("lives_changed")
+            amount, before, after = map(Decimal, (amount_text, before_text, after_text))
+            player_text, leak_level, damage_text, life_text = take("creep_leaked")
+            player = int(player_text)
+            require(
+                player == 1 and int(leak_level) == level and Decimal(damage_text) == -amount == RAW_INIT_LIVES
+                and before == raw_lives and max(0, before + amount) == after == Decimal(life_text) == 0
+                and finished == "true",
+                "inconsistent fatal leak or lives transition",
+            )
+            alive_after, state = post_cascade[player]
+            records.append(
+                _record("creep_leaked", player, level, aliveAfter=alive_after,
+                        waveStateAfter=WAVE_STATES[state], livesAfter=0)
+            )
+            lost = True
             continue
 
         leak = event == "lives_changed"
         if leak:
-            amount, before, after = map(Decimal, take(event))
+            amount_text, before_text, after_text, finished = take(event)
+            amount, before, after = map(Decimal, (amount_text, before_text, after_text))
             require(
                 lives == INIT_LIVES and level == 1 and 0 < after < before == raw_lives and
-                before + amount == after,
+                before + amount == after and finished == "false",
                 "inconsistent portal damage or lives transition",
             )
             raw_lives, lives = after, lives - 1
@@ -275,11 +354,44 @@ def convert(lines: list[str]) -> list[str]:
         require(removed_level == level and state in (2, 3), "invalid wave removal state")
         # Use the recorded count and state in the replay. TLC verifies that
         # they agree with the Wave transition.
-        wave_state = "Finished" if state == 3 else "Spawned"
+        spawned_child = peek() == "child_creep_created"
+        if spawned_child:
+            child_owner, child_level = map(int, take("child_creep_created"))
+            require(
+                scenario == "child" and not child_killed and not leak and not finished
+                and (child_owner, child_level) == key == (2, 1),
+                "child creation did not follow the registered parent kill",
+            )
         records.append(
-            _record(event, player, level, aliveAfter=alive_after, waveStateAfter=f'"{wave_state}"',
-                    livesAfter=lives)
+            _record(event, player, level, aliveAfter=alive_after, waveStateAfter=WAVE_STATES[state],
+                    livesAfter=lives, spawnChild="TRUE" if spawned_child else "FALSE")
         )
+        if spawned_child:
+            child_owner, child_level, _, child_lives = take("creep_killed")
+            require(
+                (int(child_owner), int(child_level)) == key and Decimal(child_lives) == raw_lives
+                and peek() != "creep_removed",
+                "expected an unregistered child kill with no wave removal",
+            )
+            records.append(_record("creep_killed", player, level, registered="FALSE", livesAfter=lives))
+            child_killed = True
 
-    require(won and lives == INIT_LIVES - 1, "trace ended without the leak and final-wave victory")
+    if scenario == "failed":
+        require(
+            failed and level == 1 and spawned == {(1, 1): 1, (2, 1): CREEPS_PER_WAVE},
+            "trace ended without the stalled spawn and the other player's completed spawn",
+        )
+    elif scenario == "loss":
+        require(lost, "trace ended without the fatal leak and loss cascade")
+    else:
+        require(won and lives == INIT_LIVES - 1, "trace ended without the leak and final-wave victory")
+        if scenario == "child":
+            require(child_killed, "trace ended without a child creation and unregistered kill")
     return records
+
+
+VARIANTS = {
+    scenario: (partial(prepare, scenario=scenario), partial(convert, scenario=scenario))
+    for scenario in ("child", "failed", "loss")
+}
+EXPECTED_ERRORS = {"failed": ("Could not find a scene for creep size [3] and race [3].",)}

@@ -158,6 +158,16 @@ jobs:
           TLC: ${{ needs.tlc.result }}
         run: test "$SIMULATION" = success && test "$POLICY" = success && test "$TLC" = success
 
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-${{ github.sha }}'
+          path: ${{ runner.temp }}/runtime
+      - name: Require every SimBus signal in the fresh replays
+        run: python3 .github/verification/event_coverage.py "$RUNNER_TEMP/runtime" "$GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
   nightly:
     needs: verification
     if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'

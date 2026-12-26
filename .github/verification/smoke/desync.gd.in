@@ -1,0 +1,103 @@
+extends Node
+
+const Host = preload("res://host.gd")
+const Client = preload("res://client.gd")
+
+class DesyncHost extends Host:
+	var indicator_count := 0
+	var checksum_replies: Array = []
+
+	func _log_desync_detected(_tick, _authority, _players, _checksums):
+		pass
+
+	func show_desync_indicator():
+		indicator_count += 1
+
+	@rpc("any_peer", "call_local", "reliable")
+	func receive_checksum_data_from_client(tick: int, data: Dictionary):
+		var player_id := PlayerManager.get_player_by_peer_id(multiplayer.get_remote_sender_id()).get_id()
+		checksum_replies.append([player_id, tick, data])
+
+class DesyncClient extends Client:
+	var divergent := false
+
+	func _calculate_game_state_checksum() -> PackedByteArray:
+		var state := {"actions": executed, "divergent": divergent}
+		_checksum_data_map[_current_tick] = state
+		return str(state).md5_buffer()
+
+class Participant extends Node:
+	var api: MultiplayerAPI = MultiplayerAPI.create_default_interface()
+	var transport := ENetMultiplayerPeer.new()
+	var host := DesyncHost.new()
+	var client := DesyncClient.new()
+
+	func _ready():
+		get_tree().set_multiplayer(api, get_path())
+		api.multiplayer_peer = transport
+		host.name = "Host"
+		client.name = "Client"
+		add_child(host)
+		add_child(client)
+		host._game_client = client
+		client._game_host = host
+
+var authority := Participant.new()
+var remote := Participant.new()
+
+func _ready():
+	get_tree().multiplayer_poll = false
+	authority.transport.set_bind_ip("127.0.0.1")
+	if authority.transport.create_server(0, 1) != OK or remote.transport.create_client(
+			"127.0.0.1", authority.transport.get_host().get_local_port()) != OK:
+		push_error("Could not establish local ENet test peers")
+		get_tree().quit(1)
+		return
+	authority.name = "Authority"
+	remote.name = "Remote"
+	add_child(authority)
+	add_child(remote)
+	_run.call_deferred()
+
+func _poll() -> void:
+	# Each API represents a separate player view in the same scene tree.
+	Host.PlayerManager.local_id = 1
+	authority.api.poll()
+	Host.PlayerManager.local_id = 2
+	remote.api.poll()
+
+func _run() -> void:
+	while authority.api.get_peers().is_empty() or remote.api.get_peers().is_empty():
+		_poll()
+		await get_tree().process_frame
+
+	Host.PlayerManager.remote_peer_id = remote.api.get_unique_id()
+	Host.PlayerManager.local_id = 1
+	var host := authority.host
+	host.receive_action({Host.Action.Field.TYPE: Host.Action.Type.UPGRADE_TOWER})
+	host._save_timeslot()
+	remote.client.divergent = true
+	for participant in [authority, remote]:
+		var id := 1 if participant == authority else 2
+		Host.PlayerManager.local_id = id
+		var client: DesyncClient = participant.client
+		client.receive_timeslots(host._player_timeslot_send_queue[id].duplicate(true))
+		client._do_tick()
+		if client.executed != [Host.Action.Type.UPGRADE_TOWER] or client._current_tick != 1:
+			get_tree().quit(1)
+			return
+
+	while host.checksum_replies.size() < 2:
+		_poll()
+		await get_tree().process_frame
+	var actions := [Host.Action.Type.UPGRADE_TOWER]
+	var expected := [
+		[1, 0, {"actions": actions, "divergent": false}],
+		[2, 0, {"actions": actions, "divergent": true}],
+	]
+	if host.checksum_replies != expected or not host._checksum_map.is_empty() \
+			or not host._showed_desync_indicator or host.indicator_count != 1:
+		get_tree().quit(1)
+		return
+	print("CONSISTENCY_SCENARIO_COMPLETE")
+	get_tree().quit()

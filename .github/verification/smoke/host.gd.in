@@ -1,6 +1,14 @@
 extends Node
 
 # Test doubles for player identity, fixed pacing and the lag detector.
+# Both players share one team. The first game update takes its last lives.
+class Team:
+	static var defeated := false
+	func finished_the_game() -> bool:
+		return defeated
+	func get_lives_percent() -> float:
+		return 0.0 if defeated else 1.0
+
 class Player:
 	var id: int
 	func _init(value: int):
@@ -9,6 +17,8 @@ class Player:
 		return id
 	func get_peer_id() -> int:
 		return id
+	func get_team() -> Team:
+		return Team.new()
 
 class PlayerManager:
 	static var sender: int = 1

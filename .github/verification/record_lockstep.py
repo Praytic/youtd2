@@ -64,23 +64,39 @@ def prepare(project, network=False):
     else:
         methods.append("receive_ping")
     for name in methods:
+        if network and name == "receive_timeslot_checksum":
+            host_code += '@rpc("any_peer", "call_local", "reliable")\n'
         host_code += extract(host, "func " + name)
     (project / "host.gd").write_text(host_code)
     client_code = (HERE / "smoke/client.gd.in").read_text() + "\n" + action
     client_code += '@rpc("authority", "call_local", "reliable")\n'
     client_code += extract(client, "func receive_timeslots") + extract(client, "func _do_tick")
     if network:
+        client_code += "func _update_state():\n\tpass\n"
         client_code += (HERE / "smoke/hud.gd.in").read_text()
         for name in ("set_lagging_players", "receive_drop_player_notification"):
             client_code += '@rpc("authority", "call_local", "reliable")\n'
             client_code += extract(client, "func " + name)
     else:
+        client_code += (HERE / "smoke/lockstep_game_over.gd.in").read_text() + "\n"
+        for name in ("TICKS_PER_SECOND", "TICKS_BEFORE_STOP_AFTER_WIN"):
+            client_code += extract(client, "const " + name)
+        for name in ("_game_is_stopped_by_game_over", "_all_teams_finished", "_any_team_won",
+                     "_count_tick_after_game_over", "_emit_simulation_stopped", "_update_state"):
+            client_code += extract(client, "func " + name)
         client_code += ('@rpc("authority", "call_local", "reliable")\n'
                         'func set_lagging_players(_names: Array):\n\tpass\n')
     (project / "client.gd").write_text(client_code)
 
 
-def record(engine, output, family="Lockstep", setup=prepare):
+def check_errors(stdout, expected):
+    # The negative cases exercise real push_error paths. Allow only those
+    # exact diagnostic lines, in order and with the expected multiplicity.
+    actual = [line for line in stdout.splitlines() if "ERROR:" in line]
+    return actual == ["ERROR: " + message for message in expected]
+
+
+def record(engine, output, family="Lockstep", setup=prepare, expected_errors=()):
     output.unlink(missing_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
@@ -96,7 +112,7 @@ def record(engine, output, family="Lockstep", setup=prepare):
         if trace.is_file():
             output.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(trace, output)
-        if (result.returncode or "ERROR:" in result.stdout
+        if (result.returncode or not check_errors(result.stdout, expected_errors)
                 or f"{family.upper()}_SCENARIO_COMPLETE" not in result.stdout.splitlines()
                 or not trace.is_file() or trace.stat().st_size == 0):
             raise RuntimeError(f"Godot did not complete the {family} scenario")

@@ -27,6 +27,3 @@ func _execute_action(action: Dictionary):
 
 func _calculate_game_state_checksum() -> PackedByteArray:
 	return str(executed).md5_buffer()
-
-func _update_state():
-	pass
