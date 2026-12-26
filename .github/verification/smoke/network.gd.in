@@ -1,7 +1,7 @@
 extends Node
 
-# Two logical players share one offline peer. The scene routes each
-# checksum to the host after the local RPC, with its sender selected.
+# Map the two logical players to Godot peers. The offline fixture
+# selects the logical sender for direct calls outside an RPC.
 class Player:
 	var id: int
 	func _init(value: int):
@@ -9,15 +9,20 @@ class Player:
 	func get_id() -> int:
 		return id
 	func get_peer_id() -> int:
-		return id
+		return 1 if id == 1 else PlayerManager.remote_peer_id
 	func get_player_name() -> String:
 		return "Peer%d" % id
 
 class PlayerManager:
 	static var local_id := 1
+	static var remote_peer_id := 2
 	static var dropped := 0
 	static func get_player_by_peer_id(peer_id: int) -> Player:
-		return Player.new(1 if peer_id == 1 else local_id)
+		if peer_id == 1:
+			return Player.new(1)
+		if peer_id == remote_peer_id:
+			return Player.new(2)
+		return Player.new(local_id)
 	static func get_player_list() -> Array[Player]:
 		return [Player.new(1), Player.new(2)]
 	static func get_undropped_player_list() -> Array[Player]:

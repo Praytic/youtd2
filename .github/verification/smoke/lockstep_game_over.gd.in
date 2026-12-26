@@ -1,0 +1,26 @@
+# Minimal world for production GameClient._update_state and game-over logic.
+# The game time double represents the game update taking the team's last lives.
+var _ticks_after_game_over := 0
+var _simulation_is_stopped := false
+var _tick_delta := 1.0 / 30.0
+var _game_time := GameTime.new()
+
+class GameTime:
+	var updates := 0
+	func update(_delta: float):
+		updates += 1
+		Host.Team.defeated = true
+
+class Creep extends Node:
+	pass
+
+class Tower extends Node:
+	pass
+
+class Utils:
+	static func sort_objects_for_multiplayer(_objects: Array):
+		pass
+	static func get_creep_list() -> Array[Creep]:
+		return []
+	static func get_tower_list() -> Array[Tower]:
+		return []

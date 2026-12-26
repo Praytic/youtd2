@@ -80,6 +80,23 @@ Each parser checks the event sequence and maps the observed values to its trace 
 
 Download the family artifact, such as `economy-<sha>`, for `sim_trace.log`, the Godot and TLC output in `tlc.log`, and the model files. Session puts its second replay in `online/`. To repeat a completed conversion, run `java -cp "$TLA2TOOLS_JAR" tlc2.TLC Replay` in the extracted directory with an absolute jar path. A failure before conversion can leave only the log files.
 
+### Event coverage
+
+Six extra cases run alongside the seven base runs. Each case has its own directory in the family artifact.
+
+| Case | Required evidence |
+| --- | --- |
+| Economy/clamp | A gold and tome request past each limit, with the resulting balance visible in the next action |
+| Waves/child | A child creep appears and dies without changing the registered wave count |
+| Waves/failed | A missing creep scene produces a failed spawn while the other player keeps spawning |
+| Waves/loss | A fatal leak ends the game and removes the remaining creeps |
+| Consistency/desync | Two ENet peers send different checksums for the same turn and both receive the notification |
+| Session/outcome | The local team reports its loss. A remote loss produces no local observation. |
+
+The aggregate check reads the fresh logs from all six jobs. Every signal declared in `sim_bus.gd` must appear at least once. The job summary lists each signal and the cases that emitted it. This measures event types. It does not measure source lines or every possible argument.
+
+The adapters check raw values that the bounded models omit. For example, the clamp case checks exact caps and replays the resulting purchases. The desync case replays the common turn through TLC. The adapter checks the mismatch, indicator and both notifications because the model cannot express an injected divergence. Only the two negative cases accept their exact expected engine diagnostics.
+
 ### Nightly release
 
 Publishing stays off until the repository variable `YOUTD2_NIGHTLY_RELEASES` is `true`. Review the runtime scope before enabling it. The secret `RCLONE_GDRIVE_CONF` must contain a plain rclone configuration for `gdrive:assets`. Only use assets and client configuration approved for distribution. The build fetches the pinned engine, templates and WebRTC extension.

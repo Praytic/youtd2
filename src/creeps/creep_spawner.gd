@@ -71,7 +71,7 @@ func _spawn_next_creep():
 	var creep_scene_name: String = Wave.get_scene_name_for_creep_type(creep_size, creep_race)
 
 	if !Preloads.creep_scenes.has(creep_scene_name):
-		push_error("Could not find a scene for creep size [%s] and race [%]." % [creep_size, creep_race])
+		push_error("Could not find a scene for creep size [%s] and race [%s]." % [creep_size, creep_race])
 
 		if not SimBus.creep_spawn_failed.get_connections().is_empty():
 			SimBus.creep_spawn_failed.emit(_get_player_id(), creep_level, _creep_index, _current_wave.get_creep_count())

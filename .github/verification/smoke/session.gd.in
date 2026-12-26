@@ -3,7 +3,7 @@ extends Node
 const Host = preload("res://host.gd")
 const Client = preload("res://client.gd")
 
-func _ready():
+func run_lagging_session() -> bool:
 	var host = Host.new()
 	var client = Client.new()
 	add_child(host)
@@ -11,14 +11,18 @@ func _ready():
 	host._game_client = client
 	host.start_wait()
 	if not client.waiting or client.visible_peers != ["Peer2"]:
-		get_tree().quit(1)
-		return
+		return false
 	# Simulate receipt of the LAN host's drop notification.
 	if not ProjectSettings.get_setting("application/config/online", false):
 		client.receive_drop_player_notification(2)
 		host._on_alive_check_timer_timeout()
 		if client.waiting or not client.visible_peers.is_empty() or host._state != Host.HostState.RUNNING:
-			get_tree().quit(1)
-			return
+			return false
+	return true
+
+func _ready():
+	if not run_lagging_session():
+		get_tree().quit(1)
+		return
 	print("SESSION_SCENARIO_COMPLETE")
 	get_tree().quit()

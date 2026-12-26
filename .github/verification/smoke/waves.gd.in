@@ -1,5 +1,7 @@
 extends Node
 
+const SCENARIO = "@scenario@"
+
 # The fixture supplies deterministic paths, wave compositions, and no-op presentation
 # services. Production methods are inserted under their original owning types.
 class WavePath extends Path2D: pass
@@ -61,6 +63,8 @@ class Utils:
 	static func format_float(value: float, _digits: int) -> String: return str(value)
 	static func pick_random(rng: RandomNumberGenerator, choices: Array) -> Variant:
 		return choices[rng.randi_range(0, choices.size() - 1)]
+	static func unit_is_valid(unit: Unit) -> bool:
+		return is_instance_valid(unit) and unit.is_inside_tree() and not unit.is_queued_for_deletion()
 	static func create_manual_timer(duration: float, parent: Node) -> ManualTimer:
 		effects_timer = ManualTimer.new()
 		effects_timer.one_shot = true
@@ -88,11 +92,13 @@ class SFX:
 	static func play_sfx_for_team(_team: Team, _path: String): pass
 
 class Effect:
+	const Z_INDEX_BELOW_CREEPS = 0
 	static func create_simple(_path: String, _position: Vector2) -> int: return 0
 	static func create_simple_at_unit(_path: String, _unit: Unit) -> int: return 0
 	static func set_scale(_effect: int, _scale: float): pass
 	static func set_color(_effect: int, _color: Color): pass
 	static func set_animation_speed(_effect: int, _speed: float): pass
+	static func set_z_index(_effect: int, _z_index: int): pass
 
 class Builder:
 	static func apply_wave_finished_effect(_player: Player): pass
@@ -114,7 +120,38 @@ class EventBus:
 	static var portal_received_damage = owner.portal_received_damage
 
 class Event:
+	var buff: Buff
 	func _init(_unit: Unit): pass
+	func get_buff() -> Buff: return buff
+
+class Buff:
+	var buffed_unit: Creep
+	var caster: Creep
+	func get_buffed_unit() -> Creep: return buffed_unit
+	func get_caster() -> Creep: return caster
+
+class TargetType:
+	const CORPSES = 1
+	func _init(_type: int): pass
+
+class Iterate:
+	static var fixture_corpse: CreepCorpse
+	var corpse: CreepCorpse
+	static func over_units_in_range_of(_source: Unit, _type: TargetType, _position: Vector2, _radius: float) -> Iterate:
+		var result = Iterate.new()
+		result.corpse = fixture_corpse
+		return result
+	func next() -> Unit:
+		var result = corpse
+		corpse = null
+		return result
+
+class InterpolatedSprite extends RefCounted:
+	const LIGHTNING = 0
+	var modulate: Color
+	static func create_from_unit_to_unit(_texture: int, _a: Unit, _b: Unit) -> InterpolatedSprite:
+		return InterpolatedSprite.new()
+	func set_lifetime(_seconds: float): pass
 
 class ManualTimer extends Node:
 	@ManualTimer@
@@ -161,6 +198,7 @@ class Unit extends Node2D:
 	func get_item_drop_ratio_on_death() -> float: return 1.0
 	func get_base_health_bonus() -> float: return 0.0
 	func get_base_health_bonus_percent() -> float: return 1.0
+	func get_overall_mana() -> float: return 100.0
 	func get_prop_bounty_received() -> float: return 1.0
 	func _get_experience_for_target(_target: Unit) -> float: return 0.0
 	func _change_experience(_amount: float): pass
@@ -173,7 +211,6 @@ class Creep extends Unit:
 	func drop_item(_caster: Unit, _owning_player: bool):
 		push_error("Unexpected item drop in wave fixture")
 	func get_score(_difficulty: int, _wave_count: int, _mode: int) -> float: return 0.0
-	func set_base_armor(_armor: float): pass
 	func get_prop_bounty_granted() -> float: return 1.0
 	func get_current_movespeed() -> float: return 100.0
 	func get_position_wc3_2d() -> Vector2: return position
@@ -181,6 +218,12 @@ class Creep extends Unit:
 		position = value
 	func _get_current_movement_angle() -> float: return 0.0
 	func set_unit_facing(_angle: float): pass
+
+class CreepCorpse extends Unit:
+	@CreepCorpse@
+
+class CreepNecromancer extends Node:
+	@CreepNecromancer@
 
 func _ready():
 	_run.call_deferred()
@@ -203,6 +246,9 @@ func _run():
 		push_error("Could not pack wave fixture creep")
 		get_tree().quit(1)
 		return
+	if SCENARIO == "child":
+		# The necromancer loads the same scene as the original creep by its resource path.
+		packed_creep.take_over_path("res://wave_fixture_creep.tscn")
 	Preloads.creep_scenes[Wave.get_scene_name_for_creep_type(CreepSize.enm.NORMAL, CreepCategory.enm.ORC)] = packed_creep
 
 	var team = Team.new()
@@ -214,25 +260,45 @@ func _run():
 	team._start_wave_action_cooldown_timer = _make_timer(team)
 	team.set_autospawn_time(3.0)
 	var players: Array[Player] = [_add_player(team, 1), _add_player(team, 2)]
+	if SCENARIO == "failed":
+		# The second creep resolves to a scene the fixture never registers.
+		players[0]._wave_spawner.get_wave(1)._creep_combination[1] = CreepSize.enm.AIR
 
 	var attacker = Unit.new()
 	attacker.set_player(players[0])
 	add_child(attacker)
 	team.start_first_wave()
 	_finish_spawning(players)
+	if SCENARIO == "failed":
+		var stalled = players[0]._wave_spawner._creep_spawner
+		if stalled._creep_index != 1 or stalled._current_wave.state != Wave.State.SPAWNING \
+				or not stalled._timer_between_creeps.is_stopped() or Utils.get_creep_list().size() != 3:
+			_end(false, "Missing creep scene did not stall the first player at index 1")
+			return
+		_finish_spawning(players)
+		team._next_wave_timer.update(3.0)
+		_end(team.get_level() == 1 and Utils.get_creep_list().size() == 3, "Stalled spawning resumed")
+		return
 
 	var first_wave: Array[Creep] = Utils.get_creep_list()
 	if first_wave.size() != 4:
 		push_error("Expected four creeps in the first wave")
 		get_tree().quit(1)
 		return
-	# A creep traverses the entire fixture path using the real movement and portal logic.
-	for tick in range(3):
-		first_wave[0]._move(1.0)
-	for index in range(1, first_wave.size()):
+	_leak(first_wave[0])
+	if SCENARIO == "child":
+		if not _kill_and_raise(first_wave[1], first_wave[3], attacker):
+			_end(false, "Necromancer did not raise and consume the matching corpse")
+			return
+	else:
+		_kill(first_wave[1], attacker)
+	for index in range(2, first_wave.size()):
 		_kill(first_wave[index], attacker)
 
 	team._next_wave_timer.update(3.0)
+	if SCENARIO == "loss":
+		_lose_to_final_wave(team, players)
+		return
 	_finish_spawning(players)
 	for creep in Utils.get_creep_list():
 		_kill(creep, attacker)
@@ -244,10 +310,67 @@ func _run():
 			timer.update(0.5)
 			timer.queue_free()
 
-	if not team.finished_the_game() or not Utils.get_creep_list().is_empty():
-		push_error("Wave scenario ended before the final wave was cleared")
+	_end(team.finished_the_game() and Utils.get_creep_list().is_empty(),
+			"Wave scenario ended before the final wave was cleared")
+
+func _lose_to_final_wave(team: Team, players: Array[Player]):
+	var first_spawner = players[0]._wave_spawner._creep_spawner
+	var second_spawner = players[1]._wave_spawner._creep_spawner
+	first_spawner._timer_between_creeps.update(3.0)
+	var final_wave = Utils.get_creep_list()
+	if final_wave.size() != 3 or second_spawner._timer_between_creeps.is_stopped():
+		_end(false, "Expected one spawned wave and one active spawner before the leak")
+		return
+	_leak(final_wave[0])
+	var stopped: bool = first_spawner._timer_between_creeps.is_stopped() \
+			and second_spawner._timer_between_creeps.is_stopped() and team._next_wave_timer.is_stopped()
+	_finish_spawning(players)
+	_end(team.finished_the_game() and team.get_lives_percent() == 0 and stopped
+			and Utils.get_creep_list().is_empty(), "Final leak did not clear creeps and stop spawning")
+
+func _kill_and_raise(victim: Creep, caster: Creep, attacker: Unit) -> bool:
+	var necromancer = CreepNecromancer.new()
+	add_child(necromancer)
+	var aura = Buff.new()
+	aura.buffed_unit = victim
+	aura.caster = caster
+	var owner = victim.get_player()
+	caster.set_mana(20.0)
+	victim._uid = 1
+	victim.death.connect(func(event: Event):
+		event.buff = aura
+		necromancer.necromancer_aura_bt_on_death(event)
+	, CONNECT_ONE_SHOT)
+	_kill(victim, attacker)
+
+	# Supply the matching corpse the full game creates through its death presentation.
+	var corpse = CreepCorpse.new()
+	corpse._creep_uid = victim.get_uid()
+	add_child(corpse)
+	Iterate.fixture_corpse = corpse
+	if Utils.effects_timer == null:
+		return false
+	var timer = Utils.effects_timer
+	timer.update(CreepNecromancer.RAISE_DELAY)
+	timer.queue_free()
+	var creeps_after_raise = Utils.get_creep_list()
+	if creeps_after_raise.size() != 3 or corpse.is_inside_tree() or caster.get_mana() != 10.0:
+		return false
+	var child_creep = creeps_after_raise.back() as Creep
+	if child_creep == caster or child_creep.get_player() != owner or child_creep.get_spawn_level() != 1:
+		return false
+	_kill(child_creep, attacker)
+	return Utils.get_creep_list().size() == 2
+
+func _end(success: bool, failure: String):
+	if not success:
+		push_error(failure)
 		get_tree().quit(1)
 		return
+	# Creeps still alive in the stalled wave leave the tree during fixture teardown.
+	for child in SimBus.get_children():
+		if child.get_script() == SimBus.TRACE_RECORDER_SCRIPT:
+			child.free()
 	print("WAVES_SCENARIO_COMPLETE")
 	get_tree().quit()
 
@@ -286,3 +409,8 @@ func _finish_spawning(players: Array[Player]):
 func _kill(creep: Creep, attacker: Unit):
 	creep.set_health(0.0)
 	creep._killed_by_unit(attacker)
+
+func _leak(creep: Creep):
+	# A creep traverses the entire fixture path using the real movement and portal logic.
+	for tick in range(3):
+		creep._move(1.0)
