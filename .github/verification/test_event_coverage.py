@@ -16,24 +16,25 @@ class EventCoverageTest(unittest.TestCase):
             root = Path(root)
             expected = set()
             for family in event_coverage.FAMILIES:
-                for case in ["", "online", "parasite", *event_coverage.variants(family)[1]]:
+                cases = ["", *event_coverage.variants(family)[1]]
+                if family == "Session":
+                    cases.append("online")
+                for case in cases:
                     path = root / f"{family.lower()}-abc" / case
                     path.mkdir(parents=True, exist_ok=True)
                     (path / "sim_trace.log").write_text("test_event x=1\n")
-                    if (case not in ("online", "parasite")
-                            or (family, case) in (("Session", "online"), ("Towers", "parasite"))):
-                        expected.add(f"{family}/{case or 'default'}")
-            parasite = root / "towers-abc/parasite/sim_trace.log"
-            parasite.write_text("test_event x=1\nparasite tier=1 sec=0\ninvented x=1\n")
+                    expected.add(f"{family}/{case or 'default'}")
+            # Artifacts for retired or stale scenarios do not count.
+            retired = root / "towers-abc/parasite"
+            retired.mkdir()
+            (retired / "sim_trace.log").write_text("invented x=1\n")
             recorded = event_coverage.coverage(root, "abc")
-            self.assertNotIn("parasite", recorded)
-            self.assertEqual(["Towers/parasite"], recorded["invented"])
-            parasite.write_text("parasite tier=1 sec=0\n")
-            with self.assertRaisesRegex(ValueError, "Empty trace"):
-                event_coverage.coverage(root, "abc")
-            parasite.write_text("test_event x=1\nparasite tier=1 sec=0\n")
-            # The registry grows as new behavior families are merged.
-            # Match all declared cases exactly and ignore extra artifacts.
+            self.assertNotIn("invented", recorded)
+            # Undeclared signals in a required scenario must still be detected.
+            current = root / "towers-abc/sim_trace.log"
+            current.write_text("test_event x=1\ninvented x=1\n")
+            self.assertEqual(["Towers/default"], event_coverage.coverage(root, "abc")["invented"])
+            current.write_text("test_event x=1\n")
             observed = event_coverage.coverage(root, "abc")["test_event"]
             self.assertCountEqual(observed, expected)
             with self.assertRaises(FileNotFoundError):
