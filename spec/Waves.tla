@@ -17,8 +17,8 @@
 (* Textbook model: waves start in level order, spawn a fixed number of    *)
 (* creeps, each creep is killed (bounty) or leaks (lives damage), a wave   *)
 (* finishes when all its creeps are resolved, paying wave income once;    *)
-(* finishing the last wave wins, lives reaching 0 loses, and neither      *)
-(* happens after the other.                                                *)
+(* finishing the last wave wins. Reaching 0 lives before a result         *)
+(* commits a loss. The finite match result stays fixed once committed.    *)
 (*                                                                         *)
 (* Deviations from the textbook model, enumerated from the code:           *)
 (* A wave is "in progress" only while PENDING or SPAWNING *)
@@ -63,10 +63,9 @@
 (* Game-win does not remove creeps or stop spawners. It is decided *)
 (*      in Team._on_player_wave_finished solely by every (non-dropped)     *)
 (*      player having finished the final level; earlier overlapping        *)
-(* waves and unregistered creeps may still be alive. *)
-(*      Their later leaks call modify_lives, which can still trigger      *)
-(*      _do_game_lose after the win: won and lost can both hold.           *)
-(*      WonNotLostInv is expected to FAIL (WavesFindings.cfg).             *)
+(*      waves and unregistered creeps may still be alive. Their later     *)
+(*      leaks can take lives to 0. The finished guard in modify_lives      *)
+(*      prevents a loss after a win in finite modes (END-01).             *)
 (* Manual wave start is gated (ActionStartNextWave.verify: not *)
 (*      finished, not last wave unless neverending, no wave in progress,   *)
 (*      2 s start cooldown expired), but the autospawn timer path          *)
@@ -104,7 +103,7 @@ EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS
     Players,        \* team members, 1-2 per team in code
-    WaveCount,      \* Globals.get_wave_count(): 80 / 120 / 240
+    WaveCount,      \* Globals.get_wave_count() in finite modes: 80 / 120
     CreepsPerWave,  \* fixed composition abstraction
     InitLives,      \* scaled down from 100.0
     MaxChildren,    \* cap on simultaneously alive unregistered creeps
@@ -273,7 +272,7 @@ RemoveCreep(p, l, kind, spawnChild) ==
            dmg == IF kind # "Leak" THEN 0
                   ELSE IF l = WaveCount THEN InitLives ELSE 1
            newLives == IF lives > dmg THEN lives - dmg ELSE 0
-           loses == kind = "Leak" /\ newLives = 0
+           loses == kind = "Leak" /\ newLives = 0 /\ ~finished
            aliveAfter == IF reg
                          THEN [aliveReg EXCEPT ![p][l] = aliveReg[p][l] - 1]
                          ELSE aliveReg
@@ -388,20 +387,22 @@ SumKilled(p, n) == IF n = 0 THEN 0 ELSE killed[p][n] + SumKilled(p, n - 1)
 BountyInv ==
     \A p \in Players: bounty[p] = SumKilled(p, WaveCount)
 
-\* Win means every player still on the team finished the final wave;
-\* lose means lives hit 0; finished is exactly won or lost.
+\* Win means every player still on the team finished the final wave.
+\* Lives can reach zero after victory, and no lives grants are modeled.
 EndInv ==
     /\ won => AllFinished(waveState, WaveCount)
     /\ lost => lives = 0
     /\ finished = (won \/ lost)
+
+\* END-01: the finite team commits at most one result and keeps it.
+WonNotLostInv == ~(won /\ lost)
+FiniteResultStableProp == [][finished => UNCHANGED <<won, lost>>]_vars
 
 \* Textbook expectations the code does NOT meet. Checked
 \* only by WavesFindings.cfg, where counterexamples are the finding.
 NoCreepsAfterFinishInv ==
     \A p \in Players, l \in Levels:
         waveState[p][l] = "Finished" => aliveUnreg[p] = 0
-
-WonNotLostInv == ~(won /\ lost)
 
 LevelMonotonicProp == [][level' >= level]_vars
 

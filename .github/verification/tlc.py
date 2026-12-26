@@ -29,7 +29,7 @@ SAMPLES = {
     "Lockstep": ("LockstepTrace", "LockstepTraceGameOver", "LockstepTraceLoss", "LockstepTraceLossAfterWin"),
     "Session": ("SessionTrace", "SessionTraceOnline"),
     "Towers": ("TowersTrace",),
-    "Waves": ("WavesTrace",),
+    "Waves": ("WavesTrace", "WavesTraceEnd01"),
 }
 BAD_RECORDS = {
     "Consistency": 6,
@@ -41,6 +41,7 @@ BAD_RECORDS = {
 }
 # Bad configs in addition to <family>TraceBad, with the record each must fail on.
 EXTRA_BAD_RECORDS = {
+    "Consistency": {"ConsistencyTraceEnd01Bad": 7},
     "Lockstep": {
         "LockstepTraceGameOverBad": 7,
         "LockstepTraceLossBad": 7,
@@ -51,7 +52,7 @@ FINDINGS = {
     "Consistency": ("AllViewsAgreeOnDropsInv", "NoSilentDropInv", "CheckedDivergenceDetectedInv"),
     "Session": ("AllViewsAgreeInv",),
     "Towers": ("AuraInRangeInv", "PurgeMostRecentInv", "DupMapCompleteInv", "NoZeroApplyEffectInv"),
-    "Waves": ("NoCreepsAfterFinishInv", "WonNotLostInv"),
+    "Waves": ("NoCreepsAfterFinishInv",),
 }
 
 # These message codes and severities are from the pinned TLC 2.19 -tool format.

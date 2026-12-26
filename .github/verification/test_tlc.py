@@ -47,15 +47,18 @@ class TLCVerificationTests(unittest.TestCase):
         self.assertIsNotNone(classify(check, 0, SANY + SUCCESS + COUNTS + FINISHED))
 
     def test_finding_config_isolates_one_invariant_and_rejects_new_names(self):
-        check = Check("Waves", "WavesFindings", "Waves", invariant="WonNotLostInv")
+        check = Check("Consistency", "ConsistencyFindings", "Consistency", invariant="NoSilentDropInv")
         source = (
-            b"SPECIFICATION Spec\n\nINVARIANTS\n    NoCreepsAfterFinishInv\n"
-            b"\n    WonNotLostInv \\* comment\n\nCHECK_DEADLOCK FALSE\n\nVIEW View\n"
+            b"SPECIFICATION Spec\n\nINVARIANTS\n    TypeOK\n    AllViewsAgreeOnDropsInv\n"
+            b"    NoSilentDropInv \\* comment\n    CheckedDivergenceDetectedInv\n"
+            b"\nCHECK_DEADLOCK FALSE\n\nVIEW View\n"
         )
         effective = isolated_config(check, source)
-        self.assertIn(b"    WonNotLostInv\n", effective)
+        self.assertIn(b"    TypeOK\n", effective)
+        self.assertIn(b"    NoSilentDropInv\n", effective)
         self.assertIn(b"VIEW View\n", effective)
-        self.assertNotIn(b"NoCreepsAfterFinishInv", effective)
+        self.assertNotIn(b"AllViewsAgreeOnDropsInv", effective)
+        self.assertNotIn(b"CheckedDivergenceDetectedInv", effective)
         with self.assertRaisesRegex(ValueError, "findings differ"):
             isolated_config(check, source.replace(b"CHECK_DEADLOCK", b"    NewInv\n\nCHECK_DEADLOCK"))
 
@@ -91,9 +94,9 @@ class TLCVerificationTests(unittest.TestCase):
 
     def test_suite_classifies_every_config(self):
         checks = list(suite())
-        self.assertEqual(len({check.config for check in checks}), 34)
-        self.assertEqual(len(checks), 40)
-        self.assertEqual(sum(check.invariant is not None for check in checks), 10)
+        self.assertEqual(len({check.config for check in checks}), 36)
+        self.assertEqual(len(checks), 41)
+        self.assertEqual(sum(check.invariant is not None for check in checks), 9)
 
 
 if __name__ == "__main__":

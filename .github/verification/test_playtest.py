@@ -1,3 +1,4 @@
+import json
 import os
 from subprocess import CompletedProcess
 from pathlib import Path
@@ -5,7 +6,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from playtest import markers, run_engine
+from playtest import SHUTDOWN_LOG, markers, run_engine
 from playtest_trace import read_log, replay
 
 # A short, complete single-player trace for exercising the adapter. Only
@@ -32,6 +33,35 @@ creep_removed level=1 alive_count=0 wave_state=3
 """
 CONSOLE = "PLAYTEST_STARTED seed=42973 towers=21 waves=120\nPLAYTEST_FINISHED outcome=won\n"
 JAR = os.environ.get("TLA2TOOLS_JAR")
+LOSS = TRACE.split("wave_income_paid")[0].replace("creep_count=1", "creep_count=3") + """\
+creep_removed level=1 alive_count=0 wave_state=1
+creep_spawned player_id=0 level=1 creep_index=1 creep_count=3
+game_lost level=1 lives=0 finished_before=false
+creep_removed level=1 alive_count=0 wave_state=1
+local_game_outcome_observed player_id=0 team_id=0 outcome=lost finished=true neverending=false
+lives_changed amount=-110 lives=100->0 finished=true
+creep_leaked player_id=0 level=1 damage_to_portal=110 lives_after=0
+"""
+LATE_LEAK = TRACE.replace(
+    "wave_income_paid",
+    "child_creep_created player_id=0 level=1 kind=broody\nwave_income_paid",
+) + """\
+lives_changed amount=-110 lives=100->0 finished=true
+creep_leaked player_id=0 level=1 damage_to_portal=110 lives_after=0
+"""
+CLOCK_SAMPLES = [[1, 7.25], [2, 7.25], [3, 7.25], [4, 7.25]]
+
+
+def shutdown_trace(data, ticks_after_win):
+    for tick in range(1, 4):
+        data += (f"timeslots_acked tick={tick} player_id=0 acked_count=1 acked_ticks={tick - 1}\n"
+                 f"timeslot_sealed tick={tick} action_count=0 actions=\n"
+                 f"timeslots_delivered tick={tick + 1} player_id=0 batch_count=1 batch_ticks={tick}\n"
+                 f"timeslots_received tick={tick} player_id=0 batch_count=1 batch_ticks={tick}\n"
+                 f"tick_executed tick={tick} action_count=0 actions= paused=false\n")
+        if tick == 1:
+            data += f"simulation_stopped tick={tick} ticks_after_win={ticks_after_win}\n"
+    return data
 
 
 class PlaytestTests(unittest.TestCase):
@@ -41,9 +71,9 @@ class PlaytestTests(unittest.TestCase):
         self.root = Path(tmp.name)
         self.trace = self.root / "sim_trace.log"
 
-    def parse(self, data=TRACE, verdict="won"):
+    def parse(self, data=TRACE, verdict="won", observe_stop=False):
         self.trace.write_text(data)
-        return read_log(self.trace, verdict)
+        return read_log(self.trace, verdict, self.root / SHUTDOWN_LOG if observe_stop else None)
 
     def test_bot_must_start_and_finish_exactly_once(self):
         self.assertEqual(markers(CONSOLE), (42973, 21, "won"))
@@ -79,6 +109,60 @@ class PlaytestTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid creep outcome"):
             self.parse(TRACE.replace(kill, kill * 2))
 
+    def test_terminal_and_local_results_must_be_unique_and_agree(self):
+        for extra, message in (
+            ("game_won level=1 lives=100 finished_before=false", "second terminal outcome: won then won"),
+            ("game_lost level=1 lives=0 finished_before=true", "second terminal outcome: won then lost"),
+            ("local_game_outcome_observed player_id=0 team_id=0 outcome=won finished=true neverending=false",
+             "duplicate local result"),
+            ("local_game_outcome_observed player_id=0 team_id=0 outcome=lost finished=true neverending=false",
+             "duplicate local result"),
+        ):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, f"END-01 {message}"):
+                self.parse(shutdown_trace(TRACE, 180) + extra + "\n", observe_stop=True)
+        with self.assertRaisesRegex(ValueError, "END-01 local result disagrees"):
+            self.parse(TRACE.replace("outcome=won", "outcome=lost"))
+
+    def test_end01_requires_a_stop_and_frozen_clock_on_later_turns(self):
+        path = self.root / SHUTDOWN_LOG
+        data = shutdown_trace(TRACE, 180)
+        with self.assertRaisesRegex(ValueError, "END-01 missing simulation_stopped"):
+            self.parse(TRACE, observe_stop=True)
+        with self.assertRaisesRegex(ValueError, "END-01 missing game-time snapshots"):
+            self.parse(data, observe_stop=True)
+        path.write_text("[")
+        with self.assertRaisesRegex(ValueError, "END-01 invalid game-time snapshot file"):
+            self.parse(data, observe_stop=True)
+        path.write_text(json.dumps(CLOCK_SAMPLES))
+        _, summary = self.parse(data, observe_stop=True)
+        self.assertEqual(summary["end01"]["turns_after_stop"], 2)
+        self.assertFalse(summary["end01"]["late_zero_lives"])
+        with self.assertRaisesRegex(ValueError, "END-01 duplicate simulation_stopped"):
+            self.parse(data + "simulation_stopped tick=3 ticks_after_win=180\n", observe_stop=True)
+        with self.assertRaisesRegex(ValueError, "END-01 simulation_stopped without .* matching turn"):
+            self.parse(data.replace("simulation_stopped tick=1", "simulation_stopped tick=0"), observe_stop=True)
+        for samples, message in (
+            (CLOCK_SAMPLES[:-1], "expected clock snapshots"),
+            (CLOCK_SAMPLES[:-1] + [[3, 7.25]], "missing or misplaced game-time snapshot at tick 4"),
+            (CLOCK_SAMPLES[:-1] + [[4, 7.28]], "game time advanced after simulation_stopped at tick 4"),
+        ):
+            path.write_text(json.dumps(samples))
+            with self.subTest(samples=samples), self.assertRaisesRegex(ValueError, f"END-01 {message}"):
+                self.parse(data, observe_stop=True)
+
+    def test_end01_distinguishes_a_late_fall_to_zero_from_an_early_loss(self):
+        (self.root / SHUTDOWN_LOG).write_text(json.dumps(CLOCK_SAMPLES))
+        _, won = self.parse(shutdown_trace(LATE_LEAK, 2), observe_stop=True)
+        _, lost = self.parse(shutdown_trace(LOSS, 0), "lost", observe_stop=True)
+        self.assertEqual((won["outcome"], lost["outcome"]), ("won", "lost"))
+        self.assertEqual(won["end01"]["final_lives"], lost["end01"]["final_lives"])
+        self.assertTrue(won["end01"]["late_zero_lives"])
+        self.assertFalse(lost["end01"]["late_zero_lives"])
+        self.assertEqual(won["end01"]["victory"], "verified")
+        self.assertEqual(lost["end01"]["victory"], "not_exercised")
+        with self.assertRaisesRegex(ValueError, "END-01 loss counted victory updates"):
+            self.parse(shutdown_trace(LOSS, 1), "lost", observe_stop=True)
+
     @unittest.skipUnless(JAR, "set TLA2TOOLS_JAR to run TLC")
     def test_tlc_requires_complete_wave_and_consistent_removal(self):
         records, _ = self.parse()
@@ -91,18 +175,9 @@ class PlaytestTests(unittest.TestCase):
 
     @unittest.skipUnless(JAR, "set TLA2TOOLS_JAR to run TLC")
     def test_loss_can_interrupt_spawning(self):
-        data = TRACE.split("wave_income_paid")[0].replace("creep_count=1", "creep_count=3")
-        data += """creep_removed level=1 alive_count=0 wave_state=1
-creep_spawned player_id=0 level=1 creep_index=1 creep_count=3
-game_lost level=1 lives=0 finished_before=false
-creep_removed level=1 alive_count=0 wave_state=1
-local_game_outcome_observed player_id=0 team_id=0 outcome=lost finished=true neverending=false
-lives_changed amount=-110 lives=100->0 finished=true
-creep_leaked player_id=0 level=1 damage_to_portal=110 lives_after=0
-"""
         with self.assertRaisesRegex(ValueError, "missing leak"):
-            self.parse(data.split("creep_leaked")[0], "lost")
-        records, _ = self.parse(data, "lost")
+            self.parse(LOSS.split("creep_leaked")[0], "lost")
+        records, _ = self.parse(LOSS, "lost")
         replay(records, Path(JAR), self.root)
 
     def project(self):
@@ -142,6 +217,7 @@ creep_leaked player_id=0 level=1 damage_to_portal=110 lives_after=0
                 if console == CONSOLE + leak:
                     self.assertEqual(run_engine(Path(__file__), source, output, work)[2], "won")
                     self.assertIn("Warning:", (output / "engine.log").read_text())
+                    self.assertNotIn("--observe-stop", run.call_args.args[0])
                 else:
                     with self.assertRaisesRegex(ValueError, "PlaytestBot failed"):
                         run_engine(Path(__file__), source, output, work)
@@ -158,13 +234,16 @@ creep_leaked player_id=0 level=1 damage_to_portal=110 lives_after=0
                 return CompletedProcess(args, 0, b"")
             self.assertIn("config/run_auto_playtest_bot=true", (cwd / "override.cfg").read_text())
             self.assertTrue((cwd / "nightly_driver.gd").is_file())
+            self.assertEqual(args[-2:], ["--", "--observe-stop"])
             log = Path(env["XDG_DATA_HOME"]) / "godot/app_userdata/YouTD 2/sim_trace.log"
             log.parent.mkdir(parents=True)
             log.write_text(TRACE)
+            log.with_name(SHUTDOWN_LOG).write_text(json.dumps(CLOCK_SAMPLES))
             return CompletedProcess(args, 0, CONSOLE.encode())
 
         run.side_effect = execute
-        self.assertEqual(run_engine(Path(__file__), source, output, work), (42973, 21, "won"))
+        self.assertEqual(run_engine(Path(__file__), source, output, work, observe_stop=True), (42973, 21, "won"))
         self.assertEqual((output / "sim_trace.log").read_text(), TRACE)
+        self.assertEqual(json.loads((output / SHUTDOWN_LOG).read_text()), CLOCK_SAMPLES)
         self.assertFalse((source / "override.cfg").exists())
         self.assertFalse((source / "nightly_driver.gd").exists())
