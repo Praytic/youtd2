@@ -73,6 +73,14 @@ jobs:
           python3 -u .github/verification/simulate.py --family "$FAMILY" \
             --output "$RUNNER_TEMP/replay" --godot "$RUNNER_TEMP/godot" \
             --jar "$RUNNER_TEMP/tla2tools.jar" 2>&1 | tee "$RUNNER_TEMP/replay/tlc.log"
+      - name: Compare gameplay hazards (advisory)
+        if: matrix.family == 'waves'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          python3 -B .github/verification/hazards.py --revision "$GITHUB_SHA" \
+            --godot "$RUNNER_TEMP/godot" --jar "$RUNNER_TEMP/tla2tools.jar" \
+            --output "$RUNNER_TEMP/replay/hazards" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
