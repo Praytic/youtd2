@@ -308,4 +308,16 @@ BadTrace ==
     [SampleTrace EXCEPT ![21] =
         [SampleTrace[21] EXCEPT !.aliveAfter = 1]]
 
+\* END-01: leave the second player's last wave-one creep alive until
+\* victory, then leak it when the team has one remaining life.
+LateLeakTrace ==
+    SubSeq(SampleTrace, 1, 9) \o SubSeq(SampleTrace, 11, Len(SampleTrace))
+    \o <<[SampleTrace[9] EXCEPT !.aliveAfter = 0,
+                                !.waveStateAfter = "Finished",
+                                !.livesAfter = 0]>>
+
+LateLeakKeepsWinInv ==
+    /\ ln = Len(Trace) - 1 => won /\ ~lost /\ lives > 0
+    /\ ln = Len(Trace) => won /\ ~lost /\ lives = 0
+
 =============================================================================

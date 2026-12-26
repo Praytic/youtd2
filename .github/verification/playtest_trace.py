@@ -1,6 +1,7 @@
 """Validate a complete single-player PlaytestBot recording and replay its waves."""
 from collections import Counter, deque
 import json
+import math
 from pathlib import Path
 import re
 import shutil
@@ -31,8 +32,10 @@ class Match:
         self.batch = None
         self.checksum = None
         self.outcome = self.observation = None
+        self.stop_tick = self.ticks_after_win = None
         self.submissions = []
         self.lives = 100.0
+        self.late_zero_lives = False
         self.line = 0
         self.last_damage = None
 
@@ -109,6 +112,13 @@ class Match:
                     fields == self.slots.popleft() + " paused=false", "execution differs from seal")
             require(self.checksum is None, "missing checksum verification")
             self.executed += 1
+        elif name == "simulation_stopped":
+            tick, ticks_after_win = numbers(r"tick=(\d+) ticks_after_win=(\d+)")
+            require(self.stop_tick is None, "END-01 duplicate simulation_stopped")
+            require(self.observation is not None and tick == self.executed - 1,
+                    "END-01 simulation_stopped without an observed result or matching turn")
+            require(self.outcome == "won" or ticks_after_win == 0, "END-01 loss counted victory updates")
+            self.stop_tick, self.ticks_after_win = tick, ticks_after_win
         elif name == "checksum_sent":
             tick, = numbers(r"tick=(\d+) checksum=[0-9a-f]{32}")
             require(tick == self.executed - 1 == (self.events[name] - 1) * PERIOD, "checksum cadence")
@@ -148,6 +158,8 @@ class Match:
                 fr"amount=(-?{DECIMAL}) lives=({DECIMAL})->({DECIMAL}) finished=(true|false)")
             require(float(before) == self.lives and abs(max(0, self.lives + float(amount)) - float(after)) < 0.001,
                     "incorrect lives change")
+            if self.outcome == "won" and self.stop_tick is None and self.lives > 0 and float(after) == 0:
+                self.late_zero_lives = True
             self.lives = float(after)
             require(self.last_damage is None, "portal damage without leak")
             if amount.startswith("-"):  # A zero-damage leak is recorded as -0.
@@ -162,20 +174,28 @@ class Match:
             require(self.creeps[int(level)] > 0 and float(lives) == self.lives, "invalid creep outcome")
             self.creeps[int(level)] -= 1
         elif name in ("game_won", "game_lost"):
+            outcome = name.removeprefix("game_")
+            require(self.outcome is None, f"END-01 second terminal outcome: {self.outcome} then {outcome}")
             lives, = parse(fr"level={self.level} lives=({DECIMAL}) finished_before=false")
-            self.outcome = name.removeprefix("game_")
             # A fatal leak emits game_lost before the lives_changed line.
-            require(float(lives) == (self.lives if self.outcome == "won" else 0), "incorrect terminal lives")
-            self.emit("outcome", 1 if self.outcome == "won" else 2)
+            terminal_lives = float(lives)
+            expected_lives = self.lives if outcome == "won" else 0
+            require(terminal_lives == expected_lives and (outcome == "lost" or terminal_lives > 0),
+                    "END-01 incorrect terminal lives")
+            self.outcome = outcome
+            self.emit("outcome", 1 if outcome == "won" else 2)
         elif name == "local_game_outcome_observed":
+            require(self.observation is None, "END-01 duplicate local result")
             self.observation, = parse("player_id=0 team_id=0 outcome=(won|lost) finished=true neverending=false")
+            require(self.observation == self.outcome, "END-01 local result disagrees with the terminal outcome")
             self.emit(name, 1 if self.observation == "won" else 2)
         else:
             raise ValueError(f"unexpected event in single-player game: {name}")
 
     def finish(self, verdict):
-        require(self.outcome == self.observation == verdict and verdict in ("won", "lost"), "missing or inconsistent result")
-        require((self.lives == 0) == (verdict == "lost"), "result disagrees with lives")
+        require(self.outcome == self.observation == verdict and verdict in ("won", "lost"),
+                "END-01 missing or inconsistent result")
+        require(verdict != "lost" or self.lives == 0, "END-01 loss without zero lives")
         require(self.last_damage is None, "missing leak event")
         require(self.submissions == [8, 9, 2], "expected builder, wisdom and ready actions")
         require(self.sealed == self.received == self.executed > 0 and not self.pending and not self.batch,
@@ -187,8 +207,33 @@ class Match:
         return {"outcome": verdict, "waves": self.level, "lines": self.line, "events": self.events,
                 "replay_records": len(self.records)}
 
+    def verify_shutdown(self, path):
+        require(self.stop_tick is not None, "END-01 missing simulation_stopped")
+        require(path.is_file(), "END-01 missing game-time snapshots")
+        try:
+            samples = json.loads(path.read_text())
+        except ValueError as error:
+            raise ValueError("END-01 invalid game-time snapshot file") from error
+        require(isinstance(samples, list) and len(samples) >= 4 and
+                len(samples) == self.executed - self.stop_tick + 1,
+                "END-01 expected clock snapshots through at least two turns after the stop")
+        frozen_time = None
+        for tick, sample in enumerate(samples, self.stop_tick):
+            require(isinstance(sample, list) and len(sample) == 2 and type(sample[0]) is int and sample[0] == tick,
+                    f"END-01 missing or misplaced game-time snapshot at tick {tick}")
+            time = sample[1]
+            require(type(time) in (int, float) and 0 < time < math.inf,
+                    f"END-01 invalid game time at tick {tick}")
+            if frozen_time is None:
+                frozen_time = time
+            require(time == frozen_time, f"END-01 game time advanced after simulation_stopped at tick {tick}")
+        return {"stop_tick": self.stop_tick, "ticks_after_win": self.ticks_after_win,
+                "game_time": frozen_time, "turns_after_stop": len(samples) - 2,
+                "victory": "verified" if self.outcome == "won" else "not_exercised",
+                "late_zero_lives": self.late_zero_lives, "final_lives": self.lives}
 
-def read_log(path, verdict):
+
+def read_log(path, verdict, shutdown_path=None):
     match = Match()
     with path.open("rb") as stream:
         for raw in iter(lambda: stream.readline(65537), b""):
@@ -198,6 +243,8 @@ def read_log(path, verdict):
             except ValueError as error:
                 raise ValueError(f"line {match.line}: {error}") from error
     summary = match.finish(verdict)
+    if shutdown_path is not None:
+        summary["end01"] = match.verify_shutdown(shutdown_path)
     return match.records, summary
 
 

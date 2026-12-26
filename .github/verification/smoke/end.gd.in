@@ -1,0 +1,155 @@
+extends "res://waves.gd"
+
+const CASE = "@case@"
+const POST_STOP_TICKS = 6
+
+class Action:
+	@Action@
+
+class GameHost extends Node:
+	@GameHost@
+
+	@rpc("any_peer", "call_local", "reliable")
+	func receive_timeslot_checksum(_tick: int, _checksum: PackedByteArray): pass
+
+class GameTime extends Node:
+	@GameTime@
+
+class GameClient extends Node:
+	@GameClient@
+
+	var _game_time := GameTime.new()
+	var _game_host: GameHost
+
+	func _ready():
+		_game_host = GameHost.new()
+		add_child(_game_host)
+		add_child(_game_time)
+		_game_time.set_enabled(true)
+		_tick_delta = 1.0 / TICKS_PER_SECOND
+		_turn_length = GameHost.MULTIPLAYER_TURN_LENGTH
+		# Begin at the first non-checksum turn. The world is already initialized.
+		_current_tick = _turn_length
+
+	func step(paused: bool):
+		_paused_by_host = paused
+		if _current_tick % _turn_length == 0:
+			_timeslot_map[_current_tick] = []
+		_do_tick()
+
+	func _execute_action(_action: Dictionary):
+		push_error("Unexpected action in the END-01 fixture")
+
+	func _calculate_game_state_checksum() -> PackedByteArray:
+		return PackedByteArray()
+
+var _team: Team
+var _client: GameClient
+var _team_outcomes: Array[String] = []
+
+func _run():
+	Globals.synced_rng.seed = 21
+	Utils.world = Node.new()
+	add_child(Utils.world)
+	Utils.path = WavePath.new()
+	Utils.path.curve = Curve2D.new()
+	Utils.path.curve.add_point(Vector2.ZERO)
+	Utils.path.curve.add_point(Vector2(20.0, 0.0))
+	add_child(Utils.path)
+
+	var fixture_creep := Creep.new()
+	var packed_creep := PackedScene.new()
+	var pack_result := packed_creep.pack(fixture_creep)
+	fixture_creep.free()
+	if pack_result != OK:
+		push_error("Could not pack END-01 fixture creep")
+		get_tree().quit(1)
+		return
+	Preloads.creep_scenes[Wave.get_scene_name_for_creep_type(CreepSize.enm.NORMAL, CreepCategory.enm.ORC)] = packed_creep
+
+	_team = Team.new()
+	_team._id = 1
+	add_child(_team)
+	_team._portal_damage_sound_cooldown_timer = Timer.new()
+	_team.add_child(_team._portal_damage_sound_cooldown_timer)
+	_team._next_wave_timer = _make_timer(_team)
+	_team._start_wave_action_cooldown_timer = _make_timer(_team)
+	_team.game_win.connect(func(): _team_outcomes.append("won"))
+	_team.game_lose.connect(func(): _team_outcomes.append("lost"))
+
+	var player := _add_player(_team, 1)
+	PlayerManager.local_player = player
+	var attacker := Unit.new()
+	attacker.set_player(player)
+	add_child(attacker)
+	_client = GameClient.new()
+	add_child(_client)
+
+	_team.start_first_wave()
+	_finish_spawning([player])
+	var first_creeps := Utils.get_creep_list()
+	if first_creeps.size() != 2:
+		push_error("Expected two earlier creeps in the END-01 fixture")
+		get_tree().quit(1)
+		return
+	_kill(first_creeps[1], attacker)
+	# Set up low lives. The survivor deals ordinary portal damage on the live tick.
+	_team.modify_lives(-99.0)
+
+	if CASE == "late_leak":
+		_team.start_next_wave()
+		_finish_spawning([player])
+	_snapshot("before_resolution")
+	if CASE == "late_leak":
+		for creep in Utils.get_creep_list():
+			if creep.get_spawn_level() == Globals.get_wave_count():
+				_kill(creep, attacker)
+	_snapshot("after_resolution")
+
+	var walked_past_stop := 0
+	var tick_budget := GameClient.TICKS_BEFORE_STOP_AFTER_WIN + 30
+	for index in range(tick_budget):
+		# Pause a full turn, including the boundary reported by tick_executed.
+		var paused := index < _client._turn_length
+		if _client._simulation_is_stopped:
+			walked_past_stop += 1
+		_client.step(paused)
+		_snapshot("after_tick")
+		if walked_past_stop == POST_STOP_TICKS:
+			break
+
+	# Clean up a pending fireworks coroutine only after recording game state.
+	# A lethal leak can make the production client stop while that timer waits.
+	for _index in range(10):
+		if Utils.effects_timer == null:
+			break
+		var timer := Utils.effects_timer
+		timer.update(0.5)
+		timer.queue_free()
+	print("END_SCENARIO_COMPLETE")
+	get_tree().quit()
+
+func _snapshot(phase: String):
+	var earlier_alive := 0
+	var final_alive := 0
+	for creep in Utils.get_creep_list():
+		if creep.get_spawn_level() < Globals.get_wave_count():
+			earlier_alive += 1
+		else:
+			final_alive += 1
+	var effects_timer := Utils.effects_timer
+	print("END_SNAPSHOT ", JSON.stringify({
+		"phase": phase,
+		"next_tick": _client._current_tick,
+		"time": _client._game_time.get_time(),
+		"paused": _client._paused_by_host,
+		"stopped": _client._simulation_is_stopped,
+		"ticks_after_win": _client._ticks_after_game_over,
+		"fireworks": effects_timer != null and not effects_timer.is_stopped(),
+		"finished": _team.finished_the_game(),
+		"level": _team.get_level(),
+		"lives": _team.get_lives_percent(),
+		"earlier_alive": earlier_alive,
+		"final_alive": final_alive,
+		"team_outcomes": _team_outcomes,
+	}))
