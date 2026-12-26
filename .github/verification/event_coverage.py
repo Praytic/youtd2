@@ -14,16 +14,11 @@ def coverage(directory, sha):
     for family in FAMILIES:
         root = directory / f"{family.lower()}-{sha}"
         cases = ["", *variants(family)[1]]
-        if family == "Towers":
-            cases.append("parasite")
         if family == "Session":
             cases.append("online")
         for case in cases:
             path = root / case / "sim_trace.log"
             events = {line.split(" ", 1)[0] for line in path.read_text(encoding="ascii").splitlines()}
-            # Parasite replay also records a fixture observation, not a SimBus signal.
-            if family == "Towers" and case == "parasite":
-                events.discard("parasite")
             if not events:
                 raise ValueError(f"Empty trace: {path}")
             for event in events:

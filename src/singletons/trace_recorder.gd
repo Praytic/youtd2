@@ -29,7 +29,6 @@ func _ready() -> void:
 	SimBus.economy_action_executed.connect(_on_economy_action_executed)
 	SimBus.economy_action_rejected.connect(_on_economy_action_rejected)
 	SimBus.balance_clamped.connect(_on_balance_clamped)
-	SimBus.arcane_book_tomes_awarded.connect(_on_arcane_book_tomes_awarded)
 	SimBus.wave_income_paid.connect(_on_wave_income_paid)
 	SimBus.lives_changed.connect(_on_lives_changed)
 	SimBus.stash_changed.connect(_on_stash_changed)
@@ -154,11 +153,6 @@ func _on_economy_action_rejected(
 	line_format += "gold_centi=%d tomes=%d food=%d"
 	var line_values: Array = [player_id, action_type, tower_ids[0], tower_ids[1], balances[0], balances[1], balances[2]]
 	_write_line(line_format % line_values)
-
-
-func _on_arcane_book_tomes_awarded(player_id: int, item_uid: int, tomes_before: int, tomes_after: int) -> void:
-	var line_format: String = "arcane_book_tomes_awarded player_id=%d item_uid=%d tomes=%d->%d"
-	_write_line(line_format % [player_id, item_uid, tomes_before, tomes_after])
 
 
 func _on_balance_clamped(player_id: int, balance: String, requested: int, clamped: int) -> void:

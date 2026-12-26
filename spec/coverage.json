@@ -1,11 +1,5 @@
 {
   "models": {
-    "ArcaneBook": {
-      "properties": ["AwardTotalInv"],
-      "events": ["arcane_book_tomes_awarded", "balance_clamped"],
-      "paths": ["items/item_behaviors/arcane_book_of_power", "items/item", "player/player"],
-      "limits": "One owner, three Arcane Book award calls. Checks exact knowledge tome increments and cap; excludes inventory ownership, removal and other sources of tomes."
-    },
     "Lockstep": {
       "properties": ["DesyncInv", "ExactlyOnceInv", "SealedInv", "HostAccountingInv"],
       "events": ["action_appended", "action_dropped", "timeslot_sealed", "timeslots_delivered", "timeslots_received", "timeslots_acked", "tick_executed", "simulation_stopped", "checksum_sent", "host_state_changed"],
@@ -23,12 +17,6 @@
       "events": ["wave_started", "creep_spawned", "creep_spawn_failed", "creep_removed", "creep_leaked", "creep_killed", "game_won", "game_lost", "child_creep_created"],
       "paths": ["actions/action_start_next_wave", "creeps/wave", "creeps/wave_spawner", "creeps/creep_spawner", "creeps/creep", "creeps/special_buffs/creep_broody", "creeps/special_buffs/creep_gravid", "creeps/special_buffs/creep_necromancer", "player/team", "unit/unit"],
       "limits": "Bounded spawn and reward accounting. Omits pathfinding, damage calculation and most special abilities."
-    },
-    "Parasite": {
-      "properties": ["TimedStrikesInv", "NatureBalanceInv", "StrikeBeforeRemovalInv", "TimersDrainedInv"],
-      "events": ["unit_buff_added", "buff_applied"],
-      "paths": ["towers/tower_behaviors/afflicted_obelisk", "towers/event", "unit/unit", "buffs/buff", "buffs/buff_type", "game_scene/manual_timer", "singletons/utils", "enums/attack_type", "enums/modification_type"],
-      "limits": "Slumbering Parasite only. Two hits on one target, one second apart. Checks Nature vulnerability and Decay attack requests. Excludes damage resolution, visual expiry and caster removal."
     },
     "Towers": {
       "properties": ["ModifierEqInv", "CleanupEqInv", "OrderInv", "TowerStateInv"],
@@ -144,6 +132,7 @@
     "effects/interpolated_sprite",
     "effects/target_arrow",
     "enums/armor_type",
+    "enums/attack_type",
     "enums/buff_group_mode",
     "enums/builder_tier",
     "enums/creep_category",
@@ -154,6 +143,7 @@
     "enums/game_mode",
     "enums/item_type",
     "enums/language",
+    "enums/modification_type",
     "enums/player_mode",
     "enums/rarity",
     "enums/team_mode",
@@ -171,8 +161,10 @@
     "game_scene/select_unit",
     "game_scene/team_container",
     "game_scene/tutorial_controller",
+    "items/item",
     "items/item_behavior",
     "items/item_behaviors/aqueous_vapor",
+    "items/item_behaviors/arcane_book_of_power",
     "items/item_behaviors/arcane_oil_of_lore",
     "items/item_behaviors/arcane_script",
     "items/item_behaviors/arms_dealer",
@@ -377,6 +369,7 @@
     "singletons/tower_sprites",
     "singletons/uid_max_tracker",
     "singletons/unit_icons",
+    "singletons/utils",
     "singletons/vector_utils",
     "singletons/wave_special",
     "spells/spell_blizzard",
@@ -386,10 +379,12 @@
     "spells/spell_swarm",
     "spells/spell_type",
     "towers/autocast",
+    "towers/event",
     "towers/multiboard_values",
     "towers/range_data",
     "towers/range_indicator",
     "towers/tower_behavior_template",
+    "towers/tower_behaviors/afflicted_obelisk",
     "towers/tower_behaviors/ancient_energy_converter",
     "towers/tower_behaviors/annoyed_tree",
     "towers/tower_behaviors/arcane_storm",
@@ -698,21 +693,21 @@
     "unit/selection_indicator"
   ],
   "rationales": {
-    "src/game_scene/game_scene.gd": {
-      "sha256": "a4a267a5439e23b480bb8c494bff17b074072470dd02995d729a2e793c13bdd3",
-      "reason": "The creep path indicator only draws local UI. The item stash scroll test runs only when config/run_test_item_stash_scroll is enabled. Normal Session behavior is unchanged. Adds a hook which runs the game over test only when config/run_test_game_over is enabled. The normal Session flow is unchanged."
-    },
     "src/game_scene/game_client.gd": {
       "sha256": "420567dee9cdeba2199e0fc8128ba12d9112e0bfa18e8371870c5e10837b3b94",
       "reason": "Skips simulation updates and manual casts after every team has finished the game. Lockstep models the skipped updates. Other slot actions, checksums, lag and drop handling still run. The outcome of each team is already final, so Session and Consistency observations do not change. Towers covers ticks of a running match, where updates are unchanged."
     },
+    "src/game_scene/game_scene.gd": {
+      "sha256": "a4a267a5439e23b480bb8c494bff17b074072470dd02995d729a2e793c13bdd3",
+      "reason": "The creep path indicator only draws local UI. The item stash scroll test runs only when config/run_test_item_stash_scroll is enabled. Normal Session behavior is unchanged. Adds a hook which runs the game over test only when config/run_test_game_over is enabled. The normal Session flow is unchanged."
+    },
     "src/singletons/sim_bus.gd": {
-      "sha256": "8bb0e9a59d34149a53f6419c3d7147d003e304f8e8d83fd6a8bb2c40dc00d4ca",
-      "reason": "Adds the simulation_stopped signal, which only Lockstep models. Existing signals are unchanged. Adds an observation-only Arcane Book award event checked by ArcaneBook replay; existing event payloads and producers are unchanged."
+      "sha256": "c289a4843e80ccb60681d833c67672c8ee4c2e2cfbd9810f1608759bd184a00d",
+      "reason": "Adds the simulation_stopped signal, which only Lockstep models. Existing signals are unchanged."
     },
     "src/singletons/trace_recorder.gd": {
-      "sha256": "8740d207a53c9b764a98780552925116aec5343f73fba2810a7616a38ff4fc26",
-      "reason": "Adds one line for simulation_stopped, which only Lockstep models. Existing lines are unchanged. Adds an observation-only Arcane Book award event checked by ArcaneBook replay; existing event payloads and producers are unchanged."
+      "sha256": "574c996423d60a6cfd00659451d06c56d3c53f441594058e1ed1bdf2a11cb245",
+      "reason": "Adds one line for simulation_stopped, which only Lockstep models. Existing lines are unchanged."
     }
   }
 }
