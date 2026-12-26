@@ -36,7 +36,8 @@
 (* outcome line is likewise composed with the outcome snapshot: the      *)
 (* local outcome line fires right after the local team outcome signal    *)
 (* and its handlers ran, which is the moment the observing client can    *)
-(* first show that outcome.                                                *)
+(* first show that outcome. Outcome lines cover one finite-mode team.     *)
+(* Each client can report that team's committed result once (END-01).    *)
 (*                                                                         *)
 (* A disconnect has no line of its own. The host state line that opens   *)
 (* a lagging wait carries the lagging player identifiers, so            *)
@@ -95,7 +96,8 @@ ASSUME FirstClient \in Clients /\ FirstClient = Authority
 ASSUME SecondClient \in Clients /\ SecondClient # FirstClient
 
 VARIABLES
-    ln           \* number of log records consumed so far
+    ln,              \* number of log records consumed so far
+    outcomeReporters \* clients that have emitted a local result line
 
 consistencyVars == <<sealedAct, sealedLen, pendingAct, pendingLen,
           submitState, submittedBy, hostWaiting, execCount, diverged,
@@ -107,7 +109,7 @@ traceVars == <<sealedAct, sealedLen, pendingAct, pendingLen,
           submitState, submittedBy, hostWaiting, execCount, diverged,
           divergedTick, frozen, actualDropped, knownDropped, lagView,
           ended, lastChecked, desyncSeen, sawMismatch, notified, obsTick,
-          obsVal, obsPaused, obsDiv, obsEnd, hasObs, ln>>
+          obsVal, obsPaused, obsDiv, obsEnd, hasObs, ln, outcomeReporters>>
 
 \* The record the next trace step must consume.
 Line == Trace[ln + 1]
@@ -119,6 +121,7 @@ AtEvent(ev) == ln < Len(Trace) /\ Line.event = ev
 TraceInit ==
     /\ Init
     /\ ln = 0
+    /\ outcomeReporters = {}
 
 \* An action the host appended to its current slot: the appended line,
 \* running the submission branch that queues the action, and the
@@ -196,23 +199,20 @@ IsChecksumsVerified ==
     /\ ln' = ln + 1
 
 \* The local team outcome a client observed: the outcome line,
-\* composed with the outcome snapshot, per the header. The step runs
-\* the win or the lose transition the line names and asserts the
-\* outcome after it, which the snapshot of the observing client
-\* then holds.
+\* composed with the outcome snapshot. The first client report commits
+\* the result in the replay. Each later client reports the same result.
 IsGameOutcome ==
     /\ AtEvent("game_outcome")
+    /\ Line.client \notin outcomeReporters
+    /\ Line.outcome \in {"won", "lost"}
     /\ sealedLen > 0
     /\ execCount[Line.client] = sealedLen
-    /\ LET newEnded ==
-               CASE Line.outcome = "won" /\ ended \in {"None", "Lost"} ->
-                        IF ended = "None" THEN "Won" ELSE "WonLost"
-                 [] Line.outcome = "lost" /\ ended \in {"None", "Won"} ->
-                        IF ended = "None" THEN "Lost" ELSE "WonLost"
-                 [] OTHER -> "None"
-       IN /\ newEnded = Line.endedAfter
-          /\ ended' = newEnded
-          /\ obsEnd' = [obsEnd EXCEPT ![Line.client] = newEnded]
+    /\ LET result == IF Line.outcome = "won" THEN "Won" ELSE "Lost"
+       IN /\ Line.endedAfter = result
+          /\ \/ CommitResult(result)
+             \/ /\ ended = result
+                /\ UNCHANGED ended
+          /\ obsEnd' = [obsEnd EXCEPT ![Line.client] = result]
           /\ hasObs' = [hasObs EXCEPT ![Line.client] = TRUE]
     /\ UNCHANGED <<sealedAct, sealedLen, pendingAct, pendingLen,
                    submitState, submittedBy, hostWaiting, execCount,
@@ -220,6 +220,7 @@ IsGameOutcome ==
                    knownDropped, lagView, lastChecked, desyncSeen,
                    sawMismatch, notified, obsTick, obsVal, obsPaused,
                    obsDiv>>
+    /\ outcomeReporters' = outcomeReporters \cup {Line.client}
     /\ ln' = ln + 1
 
 \* The host began waiting for lagging players: the host state line,
@@ -274,22 +275,24 @@ TraceDone ==
     /\ UNCHANGED traceVars
 
 TraceNext ==
-    \/ IsActionAppended
-    \/ IsActionDropped
-    \/ IsSlotSealed
-    \/ IsTickExecuted
-    \/ IsChecksumsVerified
     \/ IsGameOutcome
-    \/ IsHostWaiting
-    \/ IsHostResumed
-    \/ IsLaggingReceived
     \/ TraceDone
+    \/ /\ UNCHANGED outcomeReporters
+       /\ \/ IsActionAppended
+          \/ IsActionDropped
+          \/ IsSlotSealed
+          \/ IsTickExecuted
+          \/ IsChecksumsVerified
+          \/ IsHostWaiting
+          \/ IsHostResumed
+          \/ IsLaggingReceived
 
 TraceSpec == TraceInit /\ [][TraceNext]_traceVars
 
 TraceTypeOK ==
     /\ TypeOK
     /\ ln \in 0..Len(Trace)
+    /\ outcomeReporters \subseteq Clients
 
 (***************************************************************************)
 (* Sample traces. SampleTrace is a preprocessed merged log in the        *)
@@ -298,14 +301,15 @@ TraceTypeOK ==
 (* run it records: the authority client submits a plain action and the   *)
 (* host appends and seals it; both clients execute it and observe the    *)
 (* same value; the host compares the checksums of that tick and finds    *)
-(* no mismatch; the authority client observes its team win the game;     *)
+(* no mismatch; both clients observe their team win the game;            *)
 (* then the other client stops executing, the host begins waiting for    *)
 (* it, the authority client receives the lagging list naming it, and     *)
 (* an action the authority client submits during the wait is silently    *)
 (* dropped by the host and never appears anywhere. BadTrace is the       *)
 (* same log with the outcome after the win record changed from a win     *)
 (* to a loss, which no behavior of the design spec can produce from      *)
-(* a win line, so its config must fail.                                  *)
+(* a win line. LateLossTrace has the second client report a loss after    *)
+(* the first client observed victory. Both traces must fail.             *)
 (***************************************************************************)
 SampleTrace ==
     << [event |-> "action_appended", client |-> FirstClient, action |-> 1, value |-> 1, flag |-> FALSE, members |-> {}, obsValue |-> 0, outcome |-> "", endedAfter |-> ""],
@@ -314,6 +318,7 @@ SampleTrace ==
        [event |-> "tick_executed", client |-> SecondClient, action |-> 0, value |-> 1, flag |-> FALSE, members |-> {}, obsValue |-> 1, outcome |-> "", endedAfter |-> ""],
        [event |-> "checksums_verified", client |-> FirstClient, action |-> 0, value |-> 1, flag |-> FALSE, members |-> {}, obsValue |-> 0, outcome |-> "", endedAfter |-> ""],
        [event |-> "game_outcome", client |-> FirstClient, action |-> 0, value |-> 0, flag |-> TRUE, members |-> {}, obsValue |-> 0, outcome |-> "won", endedAfter |-> "Won"],
+       [event |-> "game_outcome", client |-> SecondClient, action |-> 0, value |-> 0, flag |-> TRUE, members |-> {}, obsValue |-> 0, outcome |-> "won", endedAfter |-> "Won"],
        [event |-> "host_waiting", client |-> SecondClient, action |-> 0, value |-> 0, flag |-> TRUE, members |-> {SecondClient}, obsValue |-> 0, outcome |-> "", endedAfter |-> ""],
        [event |-> "lagging_received", client |-> FirstClient, action |-> 0, value |-> 0, flag |-> FALSE, members |-> {SecondClient}, obsValue |-> 0, outcome |-> "", endedAfter |-> ""],
        [event |-> "action_dropped", client |-> FirstClient, action |-> 2, value |-> 0, flag |-> TRUE, members |-> {}, obsValue |-> 0, outcome |-> "", endedAfter |-> ""] >>
@@ -321,5 +326,9 @@ SampleTrace ==
 BadTrace ==
     [SampleTrace EXCEPT ![6] =
         [SampleTrace[6] EXCEPT !.endedAfter = "Lost"]]
+
+LateLossTrace ==
+    [SampleTrace EXCEPT ![7] =
+        [SampleTrace[7] EXCEPT !.outcome = "lost", !.endedAfter = "Lost"]]
 
 =============================================================================

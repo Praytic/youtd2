@@ -27,9 +27,8 @@
 (*   src/actions/action_chat.gd - chat is an ordinary serialized action:   *)
 (*     a chat message becomes visible on every client only when its slot   *)
 (*     executes, through hud.add_chat_message.                             *)
-(*   src/player/team.gd - _do_game_win and _do_game_lose are separate      *)
-(*     paths with separate messages and signals; win does not stop the     *)
-(*     simulation and lose does not retract a win (Waves slice).       *)
+(*   src/player/team.gd - in finite modes, both result paths set the      *)
+(*     team finished flag, and the flag guards later result decisions.    *)
 (*   src/ui/hud/hud.gd - show_desync_indicator, the lagging indicator,     *)
 (*     chat, and the win/lose messages are the player-visible surface.     *)
 (*                                                                         *)
@@ -43,8 +42,8 @@
 (*     one.                                                                *)
 (*   - A divergence between clients is detected and shown to the players   *)
 (*     it affects.                                                         *)
-(*   - Every player agrees on who has been dropped, and the game ends      *)
-(*     in at most one outcome.                                             *)
+(*   - Every player agrees on who has been dropped, and a finite team     *)
+(*     commits at most one outcome.                                       *)
 (*                                                                         *)
 (* Deviations from the textbook model, enumerated from the code:           *)
 (*  - There is no submission acknowledgement of any kind. GameClient.    *)
@@ -84,14 +83,10 @@
 (*      Modeled by DropPlayer updating knownDropped only for clients       *)
 (*      outside the new drop set; AllViewsAgreeOnDropsInv is expected      *)
 (*      to FAIL (ConsistencyFindings.cfg).                                *)
-(*  - Win and lose are not exclusive and neither is terminal for the     *)
-(*      other (Waves slice): _do_game_win sets the finished flag (except in   *)
-(*      neverending mode, where play visibly continues after the win       *)
-(*      message) but removes no creeps and stops no spawners, and a        *)
-(*      later leak can still run _do_game_lose. A player can therefore     *)
-(*      observe first a win and then a loss in the same game. Modeled by   *)
-(*      ended reaching "WonLost" from either order. The neverending-mode   *)
-(*      continuation itself is not modeled.                                *)
+(*  - Outcome observations cover clients on the same finite-mode team.    *)
+(*      The committed team result outlives later simulation updates       *)
+(*      and can be observed at different times (END-01, Waves slice).     *)
+(*      Neverending victories are milestones outside this model.          *)
 (*  - The lagging-player indicator is the one symmetric broadcast: the   *)
 (*      host sends the lagging name list to every client (and clears it    *)
 (*      per undropped client after a drop). It is still only a snapshot:   *)
@@ -127,11 +122,8 @@ ActionIds == 1..MaxActions
 KindOf(a) == IF a % 2 = 1 THEN "Normal" ELSE "PauseToggle"
 EffectOf(a) == IF KindOf(a) = "Normal" THEN 1 ELSE 0
 
-EndStates == {"None", "Won", "Lost", "WonLost"}
-EndRank(e) == CASE e = "None" -> 0
-                [] e = "Won" -> 1
-                [] e = "Lost" -> 1
-                [] e = "WonLost" -> 2
+FinalResults == {"Won", "Lost"}
+EndStates == {"None"} \cup FinalResults
 
 VARIABLES
     sealedAct,     \* sealedAct[i]: action id in sealed position i, 0 if none
@@ -148,7 +140,7 @@ VARIABLES
     actualDropped, \* players the host has dropped
     knownDropped,  \* per client: drop set as applied on that client
     lagView,       \* per client: frozen set as last broadcast to it
-    ended,         \* global game outcome so far
+    ended,         \* committed finite result for the modeled team
     lastChecked,   \* sealed prefix length covered by the last checksum check
     desyncSeen,    \* per client: the desync indicator is visible there
     sawMismatch,   \* ghost: a checksum check found a mismatch
@@ -400,24 +392,16 @@ BroadcastLagging ==
                    sawMismatch, notified, obsTick, obsVal, obsPaused,
                    obsDiv, obsEnd, hasObs>>
 
-\* Win and lose are independent paths; either can follow the other.
-EndWin ==
-    /\ ended \in {"None", "Lost"}
-    /\ sealedLen > 0
-    /\ execCount[Authority] = sealedLen
-    /\ ended' = IF ended = "None" THEN "Won" ELSE "WonLost"
-    /\ UNCHANGED <<sealedAct, sealedLen, pendingAct, pendingLen,
-                   submitState, submittedBy, hostWaiting, execCount,
-                   diverged, divergedTick, frozen, actualDropped,
-                   knownDropped, lagView, lastChecked, desyncSeen,
-                   sawMismatch, notified, obsTick, obsVal, obsPaused,
-                   obsDiv, obsEnd, hasObs>>
+\* The first result commits the team's outcome (END-01).
+CommitResult(result) ==
+    /\ ended = "None"
+    /\ result \in FinalResults
+    /\ ended' = result
 
-EndLose ==
-    /\ ended \in {"None", "Won"}
+EndMatch(result) ==
     /\ sealedLen > 0
     /\ execCount[Authority] = sealedLen
-    /\ ended' = IF ended = "None" THEN "Lost" ELSE "WonLost"
+    /\ CommitResult(result)
     /\ UNCHANGED <<sealedAct, sealedLen, pendingAct, pendingLen,
                    submitState, submittedBy, hostWaiting, execCount,
                    diverged, divergedTick, frozen, actualDropped,
@@ -437,8 +421,7 @@ Next ==
     \/ \E t \in Clients : DropPlayer(t)
     \/ \E c \in Clients : Disconnect(c)
     \/ BroadcastLagging
-    \/ EndWin
-    \/ EndLose
+    \/ \E result \in FinalResults : EndMatch(result)
 
 Spec == Init /\ [][Next]_vars
 
@@ -507,7 +490,7 @@ ObsConsistentInv ==
             /\ obsVal[c] = ValueAfter(obsTick[c])
                                + IF obsDiv[c] THEN 256 ELSE 0
             /\ obsPaused[c] = PausedAfter(obsTick[c])
-            /\ EndRank(obsEnd[c]) <= EndRank(ended)
+            /\ obsEnd[c] \in {"None", ended}
 
 AgreementInv ==
     \A c, d \in Clients :
@@ -542,8 +525,8 @@ ObsMonotonicProp ==
 FrozenStableProp ==
     [][\A c \in Clients : frozen[c] => execCount'[c] = execCount[c]]_vars
 
-EndedMonotonicProp ==
-    [][EndRank(ended') >= EndRank(ended)]_vars
+FiniteResultStableProp ==
+    [][ended # "None" => UNCHANGED ended]_vars
 
 DropMonotonicProp ==
     [][actualDropped \subseteq actualDropped']_vars

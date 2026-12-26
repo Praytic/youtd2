@@ -13,10 +13,10 @@
       "limits": "One player, four abstract tower kinds and scaled prices. External credits may be silent."
     },
     "Waves": {
-      "properties": ["ConservationInv", "IncomeInv", "LivesEqInv", "EndInv"],
+      "properties": ["ConservationInv", "IncomeInv", "LivesEqInv", "EndInv", "WonNotLostInv", "FiniteResultStableProp"],
       "events": ["wave_started", "creep_spawned", "creep_spawn_failed", "creep_removed", "creep_leaked", "creep_killed", "game_won", "game_lost", "child_creep_created"],
       "paths": ["actions/action_start_next_wave", "creeps/wave", "creeps/wave_spawner", "creeps/creep_spawner", "creeps/creep", "creeps/special_buffs/creep_broody", "creeps/special_buffs/creep_gravid", "creeps/special_buffs/creep_necromancer", "player/team", "unit/unit"],
-      "limits": "Bounded spawn and reward accounting. Omits pathfinding, damage calculation and most special abilities."
+      "limits": "Finite matches, bounded spawn and reward accounting. A late leak can drain lives after victory. Omits pathfinding, damage calculation and most special abilities."
     },
     "Towers": {
       "properties": ["ModifierEqInv", "CleanupEqInv", "OrderInv", "TowerStateInv"],
@@ -31,10 +31,10 @@
       "limits": "Lobby events and drops are partly inferred. Online recovery after lag is outside this trace model."
     },
     "Consistency": {
-      "properties": ["AgreementInv", "ObsConsistentInv", "DropViewSoundInv", "DesyncVisibilityInv"],
+      "properties": ["AgreementInv", "ObsConsistentInv", "DropViewSoundInv", "DesyncVisibilityInv", "FiniteResultStableProp"],
       "events": ["checksums_verified", "desync_notification_received", "local_game_outcome_observed", "lagging_players_received", "tick_executed"],
       "paths": ["game_scene/game_client", "game_scene/game_host", "player/team"],
-      "limits": "Abstract observations and checksums. No claim about rendering or exact UI behavior."
+      "limits": "Abstract observations and checksums for one finite-mode team. No claim about rendering or exact UI behavior."
     }
   },
   "shared": ["singletons/sim_bus", "singletons/trace_recorder"],
