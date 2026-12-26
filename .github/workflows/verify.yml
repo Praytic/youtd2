@@ -170,7 +170,7 @@ jobs:
 
   nightly:
     needs: verification
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && vars.YOUTD2_NIGHTLY_RELEASES == 'true'
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
     permissions:
       actions: read
       contents: write

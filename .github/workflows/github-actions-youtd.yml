@@ -15,9 +15,9 @@ concurrency:
 
 jobs:
   package:
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main' && vars.YOUTD2_NIGHTLY_RELEASES == 'true'
+    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 100
     outputs:
       tag: ${{ steps.candidate.outputs.tag }}
     steps:
@@ -36,7 +36,30 @@ jobs:
           trap 'rm -f "$cfg"' EXIT
           printf '%s' "$RCLONE_CONF" > "$cfg"
           rclone --config "$cfg" copy gdrive:assets assets --filter-from rclone-filter
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run a complete PlaytestBot match and replay the trace
+        timeout-minutes: 65
+        shell: bash
+        run: |
+          bash .github/verification/setup_godot.sh
+          curl -fsSL --retry 3 https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar -o "$RUNNER_TEMP/tla2tools.jar"
+          echo "936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88  $RUNNER_TEMP/tla2tools.jar" | sha256sum -c -
+          python3 -Bu .github/verification/playtest.py --godot "$RUNNER_TEMP/godot" \
+            --jar "$RUNNER_TEMP/tla2tools.jar" --output "$RUNNER_TEMP/playtest" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Retain playtest evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playtest-${{ github.sha }}
+          path: ${{ runner.temp }}/playtest/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
       - name: Identify changed inputs
+        if: vars.YOUTD2_NIGHTLY_RELEASES == 'true'
         id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -72,7 +95,7 @@ jobs:
 
   publish:
     needs: package
-    if: needs.package.outputs.tag != ''
+    if: vars.YOUTD2_NIGHTLY_RELEASES == 'true' && needs.package.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -103,7 +126,7 @@ jobs:
           if ! gh release view "$TAG" --json isDraft --jq '.isDraft' | grep -qx true; then
             gh release create "$TAG" --target "$GITHUB_SHA" --draft --prerelease \
               --title "YouTD2 nightly ${GITHUB_SHA:0:12}" \
-              --notes "Bounded TLC checks and isolated lockstep replay passed. Evidence: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+              --notes "Model checks, runtime scenarios and the full PlaytestBot replay passed. Evidence: $GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
           fi
           test "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
           gh release upload "$TAG" linux.zip macos.zip web.zip windows.zip SHA256SUMS --clobber
