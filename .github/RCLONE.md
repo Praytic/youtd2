@@ -39,3 +39,33 @@ Now you should be able to run the project inside the Godot editor. If you make c
 ```
 rclone copy -v --filter-from rclone-filter assets <remote>:assets
 ```
+
+## Restore nightly access
+
+If **Fetch client assets** reports `invalid_grant`, renew the Google authorization
+for the repository secret. A working Drive browser session does not renew it.
+Use a computer with a browser, rclone, and GitHub CLI signed in as a maintainer
+who can update Actions secrets. Choose the YouTD2 assets account in Google.
+
+Run this in Bash. It creates a temporary config with only the `gdrive` remote.
+The Google scope allows reading the account's Drive. The root folder sets
+the starting path to YouTD2. Use a dedicated account with access to the assets.
+The download check must succeed before the secret is replaced.
+
+```bash
+(
+  set -eu
+  umask 077
+  dir=$(mktemp -d)
+  trap 'rm -rf "$dir"' EXIT
+  cfg="$dir/rclone.conf"
+  rclone --config "$cfg" config create gdrive drive scope drive.readonly \
+    root_folder_id 1pioECTTyM3sdxBRNxUUV_EH2gsFvZY4v >/dev/null
+  rclone --config "$cfg" cat gdrive:assets/misc/icob_min.png --count 1 >/dev/null
+  gh secret set RCLONE_GDRIVE_CONF --repo Praytic/youtd2 < "$cfg"
+)
+```
+
+Keep the config out of logs, issues and commits. In Actions, rerun the failed
+jobs of the latest scheduled **Verify** run on main. Check the asset download
+and full match. A regular push or manual Verify run skips the nightly job.
