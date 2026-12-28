@@ -123,25 +123,24 @@ TraceInit ==
     /\ ln = 0
     /\ outcomeReporters = {}
 
-\* An action the host appended to its current slot: the appended line,
-\* running the submission branch that queues the action, and the
-\* successor asserts the queue length the line reports after it.
-IsActionAppended ==
-    /\ AtEvent("action_appended")
+\* A submission line: the step runs the Submit branch for the line's
+\* event and asserts the submission state that branch leaves and the
+\* queue length the line reports after it.
+SubmitLine(ev, st) ==
+    /\ AtEvent(ev)
     /\ Submit(Line.client, Line.action)
-    /\ submitState'[Line.action] = "Pending"
+    /\ submitState'[Line.action] = st
     /\ pendingLen' = Line.value
     /\ ln' = ln + 1
 
+\* An action the host appended to its current slot: the appended line,
+\* running the submission branch that queues the action.
+IsActionAppended == SubmitLine("action_appended", "Pending")
+
 \* An action the host dropped because it was waiting for lagging
 \* players: the dropped line, running the submission branch that
-\* silently drops the action, asserted against the state after it.
-IsActionDropped ==
-    /\ AtEvent("action_dropped")
-    /\ Submit(Line.client, Line.action)
-    /\ submitState'[Line.action] = "SilentlyDropped"
-    /\ pendingLen' = Line.value
-    /\ ln' = ln + 1
+\* silently drops the action.
+IsActionDropped == SubmitLine("action_dropped", "SilentlyDropped")
 
 \* The host sealed its current slot: the sealed line, with the
 \* sealed length after the sealing as the asserted value.
