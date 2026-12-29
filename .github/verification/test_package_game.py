@@ -125,6 +125,33 @@ class PackageGameTest(unittest.TestCase):
         for private in ("private-value", "secret123", "private_func", "user-file"):
             self.assertNotIn(private, diagnostic)
 
+    def test_known_script_sites_and_unknown_values_are_separated(self):
+        raw = (b"SCRIPT ERROR: Parse Error: TOP_SECRET\n"
+               b"   at: GDScript::reload (res://src/known.gd:17)\n"
+               b"ERROR: Failed to load script \"res://src/known.gd\" with error TOP_SECRET\n"
+               b"   at: load (core/io/resource_loader.cpp:283)\n"
+               b"ERROR: Failed loading resource: res://assets/image.png\n"
+               b"ERROR: Failed loading resource: res://assets/secrets/secrets.csv\n"
+               b"ERROR: Failed to load script res://src/known.gd.PRIVATE_TOKEN\n"
+               b"ERROR: Failed to load script res://untracked/private.gd\n")
+        summary = package_game.godot_error_summary(
+            raw, (b"src/known.gd", b"assets/image.png"))
+        self.assertIn("errors=6", summary)
+        self.assertIn("src/known.gd:17", summary)
+        self.assertIn("assets/image.png", summary)
+        self.assertIn("parse-error", summary)
+        self.assertIn("failed-script-load", summary)
+        for private in ("TOP_SECRET", "PRIVATE_TOKEN", "secrets.csv", "private.gd"):
+            self.assertNotIn(private, summary)
+
+    def test_tracked_resource_allowlist_excludes_secret_and_untracked_paths(self):
+        tracked = (b"src/known.gd\0tools/test.gd\0assets/image.png.import\0"
+                   b"assets/secrets/secrets.csv.import\0assets/private.csv\0"
+                   b"src/../private.gd\0webrtc/untracked.gd\0")
+        with patch.object(package_game.subprocess, "check_output", return_value=tracked):
+            self.assertEqual(package_game.tracked_diagnostic_paths(self.project),
+                             (b"assets/image.png", b"src/known.gd", b"tools/test.gd"))
+
     def test_nonzero_exit_without_error_text_still_fails(self):
         from subprocess import CompletedProcess
 

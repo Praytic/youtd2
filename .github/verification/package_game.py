@@ -157,15 +157,61 @@ ENGINE_SITE = re.compile(
 )
 
 
-def godot_error_summary(output):
+def tracked_diagnostic_paths(project):
+    # Report only names already present in the checked-out repository. Never
+    # report downloaded files, client settings, arbitrary log text or paths.
+    try:
+        raw = subprocess.check_output(["git", "ls-files", "-z"], cwd=project,
+                                      stderr=subprocess.DEVNULL, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        return ()
+    names = set()
+    for path in raw.split(b"\0"):
+        if not re.fullmatch(rb"[A-Za-z0-9_./ -]+", path) or b".." in path.split(b"/"):
+            continue
+        if (path.startswith((b"src/", b"tools/", b"addons/"))
+                and path.endswith((b".gd", b".tscn", b".tres"))):
+            names.add(path)
+        elif (path.startswith(b"assets/") and path.endswith(b".import")
+              and not path.startswith(b"assets/secrets/")):
+            names.add(path.removesuffix(b".import"))
+    return tuple(sorted(names))
+
+
+def godot_error_summary(output, tracked_paths=()):
     counts = {}
     sites = set()
+    resource_sites = set()
+    error_types = set()
+    # Match the longest checked-in name, with a boundary, then an optional
+    # bounded source line number. The emitted path itself comes from git.
+    resource_pattern = (re.compile(
+        rb"res://(" + b"|".join(re.escape(path) for path in
+                               sorted(tracked_paths, key=len, reverse=True))
+        + rb")(?::([0-9]{1,6}))?(?=[\s\x22\x27(),;:]|$)"
+    ) if tracked_paths else None)
+    error_type_patterns = {
+        "parse-error": b"parse error",
+        "failed-script-load": b"failed to load script",
+        "missing-resource": b"resource file not found",
+        "failed-resource-load": b"failed loading resource",
+        "unresolved-identifier": b"identifier",
+        "missing-member": b"member",
+        "no-loader": b"no loader found",
+    }
     errors = 0
     after_error = False
     for line in output.splitlines():
-        if GODOT_ERROR.match(line):
+        error_line = GODOT_ERROR.match(line)
+        if (error_line or after_error) and resource_pattern:
+            for match in resource_pattern.finditer(line):
+                name = match[1].decode("ascii")
+                resource_sites.add(name + (f":{int(match[2])}" if match[2] else ""))
+        if error_line:
             errors += 1
             lower = line.lower()
+            error_types.update(name for name, pattern in error_type_patterns.items()
+                               if pattern in lower)
             category = next((name for name, patterns in ERROR_CATEGORIES.items()
                              if any(value in lower for value in patterns)), "unclassified")
             counts[category] = counts.get(category, 0) + 1
@@ -177,7 +223,10 @@ def godot_error_summary(output):
             after_error = False
     categories = ", ".join(f"{name}={count}" for name, count in sorted(counts.items())) or "none"
     locations = ", ".join(sorted(sites)[:8]) or "none"
-    return f"errors={errors}; categories={categories}; engine sites={locations}"
+    resources = ", ".join(sorted(resource_sites)[:12]) or "none"
+    types = ", ".join(sorted(error_types)) or "none"
+    return (f"errors={errors}; categories={categories}; engine sites={locations}; "
+            f"error types={types}; tracked resource sites={resources}")
 
 
 def run_godot(godot, project, stage, *arguments):
@@ -188,7 +237,7 @@ def run_godot(godot, project, stage, *arguments):
     result = subprocess.run([str(godot), *arguments], cwd=project, env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     if result.returncode or GODOT_ERROR.search(result.stdout):
-        diagnostic = godot_error_summary(result.stdout)
+        diagnostic = godot_error_summary(result.stdout, tracked_diagnostic_paths(project))
         raise PackageError(f"Godot failed during {stage} (exit {result.returncode}; {diagnostic})")
     return result.stdout
 
