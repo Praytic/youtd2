@@ -89,15 +89,15 @@ jobs:
           fi
         shell: bash
       - name: Export and check all platforms
-        if: inputs.validation_only || steps.candidate.outputs.tag != ''
+        if: inputs.validation_only || steps.candidate.outputs.tag != '' || (github.event_name == 'schedule' && !inputs.validation_only && vars.YOUTD2_ITCH_DEV_UPLOADS == 'true')
         run: |
           sed -i "s/^config\/version=.*/config\/version=\"nightly-${GITHUB_SHA:0:12}\"/" project.godot
           bash .github/verification/setup_godot.sh --export
           python3 .github/verification/package_game.py --godot "$RUNNER_TEMP/godot" --output "$RUNNER_TEMP/dist"
           cd "$RUNNER_TEMP/dist"
           sha256sum linux.zip macos.zip web.zip windows.zip > SHA256SUMS
-      - name: Validate all four archives without publishing
-        if: inputs.validation_only
+      - name: Validate all four archives
+        if: inputs.validation_only || steps.candidate.outputs.tag != '' || (github.event_name == 'schedule' && !inputs.validation_only && vars.YOUTD2_ITCH_DEV_UPLOADS == 'true')
         working-directory: ${{ runner.temp }}/dist
         shell: bash
         run: |
@@ -107,7 +107,7 @@ jobs:
             printf '%s: valid (%s bytes)\n' "$archive" "$(stat -c%s "$archive")" >> "$GITHUB_STEP_SUMMARY"
           done
       - name: Stage only validated archives
-        if: github.event_name == 'schedule' && !inputs.validation_only && steps.candidate.outputs.tag != ''
+        if: github.event_name == 'schedule' && !inputs.validation_only && (steps.candidate.outputs.tag != '' || vars.YOUTD2_ITCH_DEV_UPLOADS == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: packages-${{ github.sha }}
@@ -156,3 +156,45 @@ jobs:
           test "$(gh release view "$TAG" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
           gh release upload "$TAG" linux.zip macos.zip web.zip windows.zip SHA256SUMS --clobber
           gh release edit "$TAG" --draft=false --prerelease --latest=false
+
+  itch_dev:
+    needs: package
+    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && !inputs.validation_only && vars.YOUTD2_ITCH_DEV_UPLOADS == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    environment: itch-dev
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: packages-${{ github.sha }}
+          path: dist
+      - name: Install pinned butler
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://broth.itch.zone/butler/linux-amd64/15.32.0/archive/default \
+            --output "$RUNNER_TEMP/butler.zip"
+          echo "2335971394ef6596f95ded0833e85ee28755e13761716ef4c91d6b11f69162f5  $RUNNER_TEMP/butler.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
+          chmod +x "$RUNNER_TEMP/butler/butler"
+          "$RUNNER_TEMP/butler/butler" version
+      - name: Require this commit to still be main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+      - name: Upload validated archives to hidden development channels
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+          ITCH_DEV_TARGET: ${{ vars.ITCH_DEV_TARGET }}
+          ITCH_DEV_ENABLED: ${{ vars.YOUTD2_ITCH_DEV_UPLOADS }}
+        shell: bash
+        run: python3 .github/verification/publish_itch_dev.py --dist dist --butler "$RUNNER_TEMP/butler/butler" | tee -a "$GITHUB_STEP_SUMMARY"
