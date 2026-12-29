@@ -41,6 +41,9 @@ The schedule uses main, requires the full verification suite and PlaytestBot
 replay, and verifies each archive's SHA-256 and CRC before any upload.
 All four development channels use a code-and-archive version identifier.
 Butler is pinned and checksum-verified. Unchanged files are not re-uploaded.
+Authenticated channel status is checked before uploading any archive.
+The hidden flag is used only to create a new channel; existing channels
+retain their visibility, so the separate project must remain restricted.
 A failed push stops the later pushes; completed channels are not rolled back.
 
 Manual validation-only runs still do not stage or upload packages. To halt

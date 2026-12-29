@@ -1,4 +1,5 @@
 import hashlib
+import json
 from pathlib import Path
 import subprocess
 import tempfile
@@ -31,7 +32,14 @@ class ItchDevUploadTests(unittest.TestCase):
             with ZipFile(self.dist / name, "w") as archive:
                 archive.writestr("sample.txt", name)
         self.manifest()
-        self.runner = Mock()
+        self.runner = Mock(return_value=self.status_result([]))
+
+    @staticmethod
+    def status_result(channels, target=TARGET):
+        return subprocess.CompletedProcess(
+            ["butler", "--json", "status", target], 0, stdout=json.dumps({
+                "type": "result", "value": {"target": target,
+                "channels": [{"name": name} for name in channels]}}) + "\n")
 
     def manifest(self):
         (self.dist / "SHA256SUMS").write_text("".join(
@@ -40,8 +48,10 @@ class ItchDevUploadTests(unittest.TestCase):
 
     def test_exact_four_dev_pushes(self):
         upload(self.dist, self.butler, self.env, self.runner)
-        self.assertEqual(self.runner.call_count, 4)
-        for call, (name, channel) in zip(self.runner.call_args_list, CHANNELS.items()):
+        self.assertEqual(self.runner.call_count, 5)
+        self.assertEqual(self.runner.call_args_list[0].args[0],
+                         [str(self.butler), "--json", "status", TARGET])
+        for call, (name, channel) in zip(self.runner.call_args_list[1:], CHANNELS.items()):
             args = call.args[0]
             self.assertEqual(args[:4], [str(self.butler), "push", str(self.dist / name),
                                          f"{TARGET}:{channel}"])
@@ -97,10 +107,43 @@ class ItchDevUploadTests(unittest.TestCase):
         self.runner.assert_not_called()
 
     def test_failed_upload_stops_remaining_channels(self):
-        self.runner.side_effect = subprocess.CalledProcessError(1, "butler")
+        self.runner.side_effect = [self.status_result([]), subprocess.CalledProcessError(1, "butler")]
         with self.assertRaisesRegex(DevUploadError, "windows-dev"):
             upload(self.dist, self.butler, self.env, self.runner)
-        self.assertEqual(self.runner.call_count, 1)
+        self.assertEqual(self.runner.call_count, 2)
+
+    def test_second_nightly_uses_existing_channels_without_hidden(self):
+        self.runner.return_value = self.status_result(list(CHANNELS.values()))
+        upload(self.dist, self.butler, self.env, self.runner)
+        self.assertEqual(self.runner.call_count, 5)
+        for call in self.runner.call_args_list[1:]:
+            self.assertNotIn("--hidden", call.args[0])
+            self.assertIn("--if-changed", call.args[0])
+
+    def test_partial_retry_only_creates_missing_channels_hidden(self):
+        self.runner.return_value = self.status_result(["windows-dev", "linux-dev"])
+        upload(self.dist, self.butler, self.env, self.runner)
+        self.assertEqual(self.runner.call_count, 5)
+        for call, channel in zip(self.runner.call_args_list[1:], CHANNELS.values()):
+            self.assertEqual("--hidden" in call.args[0], channel in {"mac-dev", "web-dev"})
+
+    def test_status_failure_and_wrong_target_prevent_pushes(self):
+        cases = [
+            subprocess.CalledProcessError(1, "butler"),
+            self.status_result([], target="praytic/youtd2"),
+            subprocess.CompletedProcess([], 0, stdout="not JSON"),
+            subprocess.CompletedProcess([], 0, stdout='{"type":"log","message":"no result"}'),
+        ]
+        for case in cases:
+            with self.subTest(case=type(case)):
+                self.runner.reset_mock(return_value=True, side_effect=True)
+                if isinstance(case, Exception):
+                    self.runner.side_effect = case
+                else:
+                    self.runner.return_value = case
+                with self.assertRaisesRegex(DevUploadError, "no uploads made"):
+                    upload(self.dist, self.butler, self.env, self.runner)
+                self.assertEqual(self.runner.call_count, 1)
 
 
 if __name__ == "__main__":

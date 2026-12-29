@@ -3,6 +3,7 @@
 
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -56,6 +57,34 @@ def verify_archives(dist):
     return digest(manifest)
 
 
+def existing_channels(butler, child_env, runner):
+    # Butler v15.32.0 exposes authenticated project channel status as JSON
+    # lines; a missing channel is represented by its absence, not by an
+    # authentication/network error. Never print the raw result or logs.
+    try:
+        result = runner([str(butler), "--json", "status", TARGET],
+                        env=child_env, stdout=subprocess.PIPE,
+                        stderr=subprocess.DEVNULL, text=True,
+                        check=True, timeout=60)
+        messages = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+        results = [message["value"] for message in messages
+                   if isinstance(message, dict) and message.get("type") == "result"]
+        if len(results) != 1 or results[0].get("target") != TARGET:
+            raise ValueError("Unexpected target/status result")
+        channels = results[0]["channels"]
+        if not isinstance(channels, list):
+            raise ValueError("Invalid channels")
+        names = set()
+        for channel in channels:
+            name = channel["name"]
+            if not isinstance(name, str) or not name or name in names:
+                raise ValueError("Invalid or duplicate channel name")
+            names.add(name)
+        return names
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError, AttributeError):
+        raise DevUploadError("Could not verify existing development channels; no uploads made")
+
+
 def upload(dist, butler, environment, runner=subprocess.run):
     if not (environment.get("GITHUB_EVENT_NAME") == "schedule"
             and environment.get("GITHUB_REF") == "refs/heads/main"
@@ -76,14 +105,17 @@ def upload(dist, butler, environment, runner=subprocess.run):
     manifest_sha = verify_archives(dist)
     version = f"nightly-{sha[:12]}-{manifest_sha[:12]}"
     # All archives have passed integrity checks before the first external call.
-    # Existing channels retain their visibility; the separate target must
-    # remain restricted/private. The --hidden flag protects new channels.
+    # Existing channels retain their visibility; the separately verified
+    # restricted project is the access boundary. Butler rejects --hidden on
+    # existing channels, so only newly created channels receive that flag.
     child_env = {"BUTLER_API_KEY": key, "PATH": environment.get("PATH", "/usr/bin:/bin"),
                  "HOME": environment.get("HOME", "/tmp")}
+    known = existing_channels(butler, child_env, runner)
     for name, channel in CHANNELS.items():
         try:
+            flags = ["--hidden"] if channel not in known else []
             runner([str(butler), "push", str(dist / name), f"{TARGET}:{channel}",
-                    "--hidden", "--if-changed", "--userversion", version],
+                    *flags, "--if-changed", "--userversion", version],
                    env=child_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                    check=True, timeout=600)
         except (OSError, subprocess.SubprocessError):
