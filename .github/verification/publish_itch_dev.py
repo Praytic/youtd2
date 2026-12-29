@@ -68,7 +68,7 @@ def upload(dist, butler, environment, runner=subprocess.run):
         raise DevUploadError("Invalid verified commit")
     key = environment.get("BUTLER_API_KEY", "")
     if not key.strip():
-        raise DevUploadError("Missing itch-dev environment secret")
+        raise DevUploadError("Missing development Butler key")
     if not butler.is_file() or butler.is_symlink():
         raise DevUploadError("Pinned butler is unavailable")
     if dist.is_symlink() or not dist.is_dir():
