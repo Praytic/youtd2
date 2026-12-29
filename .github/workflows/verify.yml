@@ -187,6 +187,7 @@ jobs:
     permissions:
       actions: read
       contents: write
+      id-token: write
     uses: ./.github/workflows/github-actions-youtd.yml
     with:
       validation_only: ${{ github.event_name == 'workflow_dispatch' }}
