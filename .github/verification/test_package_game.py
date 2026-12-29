@@ -105,6 +105,42 @@ class PackageGameTest(unittest.TestCase):
             self.assertEqual(config["fileSizes"], {"index.pck": 4, "index.wasm": 4})
             self.assertEqual(archive.read("full-size.html"), html.encode())
 
+    def test_export_error_summary_is_redacted_and_preserves_failure(self):
+        from subprocess import CompletedProcess
+
+        raw = (b"ERROR: unable to load resource res://assets/secrets/private-value.csv\n"
+               b"   at: load (core/io/resource_loader.cpp:42)\n"
+               b"SCRIPT ERROR: private credentials secret123\n"
+               b"   at: private_func (res://private/user-file.gd:7)\n")
+        with patch.object(package_game.subprocess, "run",
+                          return_value=CompletedProcess([], 0, raw)):
+            with self.assertRaises(package_game.PackageError) as result:
+                package_game.run_godot("godot", self.project, "windows release export")
+        diagnostic = str(result.exception)
+        self.assertIn("exit 0", diagnostic)
+        self.assertIn("errors=2", diagnostic)
+        self.assertIn("resource-load=1", diagnostic)
+        self.assertIn("script=1", diagnostic)
+        self.assertIn("core/io/resource_loader.cpp:42", diagnostic)
+        for private in ("private-value", "secret123", "private_func", "user-file"):
+            self.assertNotIn(private, diagnostic)
+
+    def test_nonzero_exit_without_error_text_still_fails(self):
+        from subprocess import CompletedProcess
+
+        with patch.object(package_game.subprocess, "run",
+                          return_value=CompletedProcess([], 2, b"private output")):
+            with self.assertRaisesRegex(package_game.PackageError, "exit 2; errors=0"):
+                package_game.run_godot("godot", self.project, "windows release export")
+
+    def test_warnings_do_not_change_pass_fail_gate(self):
+        from subprocess import CompletedProcess
+
+        raw = b"WARNING: harmless output"
+        with patch.object(package_game.subprocess, "run",
+                          return_value=CompletedProcess([], 0, raw)):
+            self.assertEqual(package_game.run_godot("godot", self.project, "export"), raw)
+
     def test_missing_exported_webrtc_fails_without_publishing(self):
         def runner(*args):
             result = self.fake_godot(*args)

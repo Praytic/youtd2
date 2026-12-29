@@ -122,6 +122,64 @@ def check_client_config(project):
         raise PackageError("Invalid client configuration CSV")
 
 
+# Godot output can contain client configuration and private paths. Only report
+# fixed diagnostic categories and locations in known Godot engine source files.
+GODOT_ERROR = re.compile(rb"(?m)^\s*(?:SCRIPT )?ERROR:")
+ERROR_CATEGORIES = {
+    "windows-resource-editor": (b"rcedit", b"modify executable", b"modify resources", b"wine"),
+    "export-template": (b"export template", b"export preset"),
+    "invalid-version": (b"version number", b"version string"),
+    "extension": (b"gdextension", b"native library", b"dynamic library", b"shared object"),
+    "resource-load": (b"resource", b"texture", b"import"),
+    "script": (b"parse error", b"script error", b"script"),
+    "file-access": (b"cannot open", b"failed to open", b"can't open", b"not found",
+                    b"does not exist", b"could not open", b"permission denied"),
+    "packaging": (b"pck", b"zip", b"export", b"executable"),
+}
+ENGINE_SITES = (
+    "editor/export/editor_export_platform.cpp", "editor/export/editor_export_platform.h",
+    "editor/export/editor_export_platform_pc.cpp", "editor/export/editor_export_preset.cpp",
+    "platform/windows/export/export_plugin.cpp", "platform/linuxbsd/export/export_plugin.cpp",
+    "platform/macos/export/export_plugin.cpp", "platform/web/export/export_plugin.cpp",
+    "drivers/unix/os_unix.cpp", "drivers/unix/file_access_unix.cpp",
+    "drivers/unix/dir_access_unix.cpp", "platform/linuxbsd/os_linuxbsd.cpp",
+    "core/io/resource_loader.cpp", "core/io/resource_format_binary.cpp",
+    "core/io/resource.cpp", "core/io/file_access.cpp", "core/io/dir_access.cpp",
+    "core/io/image.cpp", "core/extension/gdextension.cpp",
+    "core/extension/gdextension_manager.cpp", "editor/editor_node.cpp",
+    "editor/editor_file_system.cpp", "modules/gdscript/gdscript.cpp",
+    "core/object/object.cpp", "core/variant/variant.cpp",
+)
+ENGINE_SITE = re.compile(
+    rb"^\s*at:\s+[^\r\n]*\(("
+    + b"|".join(re.escape(site.encode()) for site in ENGINE_SITES)
+    + rb"):([0-9]{1,6})\)\s*$"
+)
+
+
+def godot_error_summary(output):
+    counts = {}
+    sites = set()
+    errors = 0
+    after_error = False
+    for line in output.splitlines():
+        if GODOT_ERROR.match(line):
+            errors += 1
+            lower = line.lower()
+            category = next((name for name, patterns in ERROR_CATEGORIES.items()
+                             if any(value in lower for value in patterns)), "unclassified")
+            counts[category] = counts.get(category, 0) + 1
+            after_error = True
+        elif after_error:
+            match = ENGINE_SITE.fullmatch(line)
+            if match:
+                sites.add(f"{match[1].decode()}:{int(match[2])}")
+            after_error = False
+    categories = ", ".join(f"{name}={count}" for name, count in sorted(counts.items())) or "none"
+    locations = ", ".join(sorted(sites)[:8]) or "none"
+    return f"errors={errors}; categories={categories}; engine sites={locations}"
+
+
 def run_godot(godot, project, stage, *arguments):
     env_keys = ("HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "XDG_DATA_HOME",
                 "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "PATH", "SYSTEMROOT", "TEMP", "TMPDIR",
@@ -129,8 +187,9 @@ def run_godot(godot, project, stage, *arguments):
     env = {key: os.environ[key] for key in env_keys if key in os.environ}
     result = subprocess.run([str(godot), *arguments], cwd=project, env=env,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    if result.returncode or re.search(rb"(?m)^\s*(?:SCRIPT )?ERROR:", result.stdout):
-        raise PackageError(f"Godot failed during {stage} (exit {result.returncode})")
+    if result.returncode or GODOT_ERROR.search(result.stdout):
+        diagnostic = godot_error_summary(result.stdout)
+        raise PackageError(f"Godot failed during {stage} (exit {result.returncode}; {diagnostic})")
     return result.stdout
 
 
