@@ -14,9 +14,11 @@ public YouTD2 project's channels or enables GitHub releases.
    Restrict deployments to the main branch and set the environment
    variable `ITCH_DEV_TARGET` to `praytic/youtd2-dev`.
 3. Store the dedicated Butler credential as a version of the Google Cloud
-   Secret Manager secret `youtd2-itch-dev-butler-api-key`. Use the console
-   or pipe the value directly into `gcloud secrets versions add` with
-   `--data-file=-`. Keep the key out of GitHub settings, chat and logs.
+   Secret Manager secret `youtd2-itch-dev-butler-api-key` in project
+   `youtd2` (project number `341799487928`). Use the console or pipe the
+   value directly into `gcloud secrets versions add` with
+   `--project=youtd2 --data-file=-`. Keep the key out of GitHub settings,
+   chat and logs.
 4. Set the repository Actions variable `YOUTD2_ITCH_DEV_UPLOADS` to `true`
    only when the target is verified private or restricted. This flag is
    independent of `YOUTD2_NIGHTLY_RELEASES`.
@@ -28,10 +30,12 @@ public YouTD2 project's channels or enables GitHub releases.
 ## Authentication
 
 The `itch_dev` job uses GitHub OIDC and direct Workload Identity Federation.
-The dedicated Google Cloud provider checks the repository and owner IDs,
+The provider `projects/341799487928/locations/global/workloadIdentityPools/youtd2-itch-dev/providers/github`
+must be provisioned in the dedicated `youtd2` project and check the
+repository and owner IDs,
 main branch, schedule event, GitHub-hosted runner, environment and both
 workflow paths. Keep the provider condition in sync when renaming workflows.
-The federated identity has Secret Accessor on the single development secret.
+Grant the federated identity Secret Accessor only on the development secret.
 Only the upload step receives the latest key as `BUTLER_API_KEY`. A missing
 or disabled latest version stops publication.
 
