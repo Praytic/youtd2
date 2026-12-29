@@ -2,6 +2,11 @@ name: Publish verified nightly
 
 on:
   workflow_call:
+    inputs:
+      validation_only:
+        description: 'Export and validate locally on the runner without distributing archives'
+        type: boolean
+        default: false
     secrets:
       RCLONE_GDRIVE_CONF:
         required: true
@@ -15,7 +20,10 @@ concurrency:
 
 jobs:
   package:
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.validation_only))
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-latest
     timeout-minutes: 100
     outputs:
@@ -66,7 +74,7 @@ jobs:
           retention-days: 7
           overwrite: true
       - name: Identify changed inputs
-        if: vars.YOUTD2_NIGHTLY_RELEASES == 'true'
+        if: github.event_name == 'schedule' && !inputs.validation_only && vars.YOUTD2_NIGHTLY_RELEASES == 'true'
         id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -81,15 +89,25 @@ jobs:
           fi
         shell: bash
       - name: Export and check all platforms
-        if: steps.candidate.outputs.tag
+        if: inputs.validation_only || steps.candidate.outputs.tag != ''
         run: |
           sed -i "s/^config\/version=.*/config\/version=\"nightly-${GITHUB_SHA:0:12}\"/" project.godot
           bash .github/verification/setup_godot.sh --export
           python3 .github/verification/package_game.py --godot "$RUNNER_TEMP/godot" --output "$RUNNER_TEMP/dist"
           cd "$RUNNER_TEMP/dist"
           sha256sum linux.zip macos.zip web.zip windows.zip > SHA256SUMS
+      - name: Validate all four archives without publishing
+        if: inputs.validation_only
+        working-directory: ${{ runner.temp }}/dist
+        shell: bash
+        run: |
+          sha256sum --check SHA256SUMS
+          for archive in linux.zip macos.zip web.zip windows.zip; do
+            python3 -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); bad = z.testzip(); z.close(); sys.exit(1 if bad is not None else 0)' "$archive"
+            printf '%s: valid (%s bytes)\n' "$archive" "$(stat -c%s "$archive")" >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Stage only validated archives
-        if: steps.candidate.outputs.tag
+        if: github.event_name == 'schedule' && !inputs.validation_only && steps.candidate.outputs.tag != ''
         uses: actions/upload-artifact@v4
         with:
           name: packages-${{ github.sha }}
@@ -102,7 +120,7 @@ jobs:
 
   publish:
     needs: package
-    if: vars.YOUTD2_NIGHTLY_RELEASES == 'true' && needs.package.outputs.tag != ''
+    if: github.event_name == 'schedule' && !inputs.validation_only && vars.YOUTD2_NIGHTLY_RELEASES == 'true' && needs.package.outputs.tag != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write

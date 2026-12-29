@@ -7,6 +7,11 @@ on:
   schedule:
     - cron: '17 9 * * *'
   workflow_dispatch:
+    inputs:
+      validate_exports:
+        description: 'Export and validate all four platforms without publishing'
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -178,10 +183,12 @@ jobs:
 
   nightly:
     needs: verification
-    if: github.event_name == 'schedule' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.validate_exports))
     permissions:
       actions: read
       contents: write
     uses: ./.github/workflows/github-actions-youtd.yml
+    with:
+      validation_only: ${{ github.event_name == 'workflow_dispatch' }}
     secrets:
       RCLONE_GDRIVE_CONF: ${{ secrets.RCLONE_GDRIVE_CONF }}
