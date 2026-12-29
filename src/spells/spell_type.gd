@@ -46,12 +46,15 @@ class SpellData:
 	var swarm: SwarmData = SwarmData.new()
 
 
-const _spell_scene_map: Dictionary = {
-	SpellType.Name.BLIZZARD: preload("res://src/spells/spell_blizzard.tscn"),
-	SpellType.Name.CHAIN_LIGHTNING: preload("res://src/spells/spell_chain_lightning.tscn"),
-	SpellType.Name.FORKED_LIGHTNING: preload("res://src/spells/spell_forked_lightning.tscn"),
-	SpellType.Name.CARRION_SWARM: preload("res://src/spells/spell_swarm.tscn"),
+const _spell_scene_paths: Dictionary = {
+	SpellType.Name.BLIZZARD: "res://src/spells/spell_blizzard.tscn",
+	SpellType.Name.CHAIN_LIGHTNING: "res://src/spells/spell_chain_lightning.tscn",
+	SpellType.Name.FORKED_LIGHTNING: "res://src/spells/spell_forked_lightning.tscn",
+	SpellType.Name.CARRION_SWARM: "res://src/spells/spell_swarm.tscn",
 }
+
+
+static var _spell_scene_cache: Dictionary = {}
 
 
 var data: SpellData = SpellData.new()
@@ -128,8 +131,18 @@ func set_source_height(value: float):
 ###      Private      ###
 #########################
 
+# SpellDummy and its subclasses reference SpellType.SpellData. Preloading their
+# scenes here creates a circular load when Godot exports an inherited scene.
+# Keep the same scenes cached, but load each on first use, after parsing is complete.
+static func _get_spell_scene(spell_name: SpellType.Name) -> PackedScene:
+	if not _spell_scene_cache.has(spell_name):
+		_spell_scene_cache[spell_name] = load(_spell_scene_paths[spell_name])
+
+	return _spell_scene_cache[spell_name]
+
+
 func _cast_generic(caster: Unit, origin_pos: Vector3, target: Unit, target_pos: Vector2, damage_ratio: float, crit_ratio: float):
-	var scene: PackedScene = _spell_scene_map[_spell_name]
+	var scene: PackedScene = _get_spell_scene(_spell_name)
 	var instance: SpellDummy = scene.instantiate()
 	origin_pos.z += _source_height
 	instance.set_position_wc3(origin_pos)
