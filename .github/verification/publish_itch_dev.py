@@ -11,7 +11,7 @@ import subprocess
 import sys
 from zipfile import BadZipFile, ZipFile
 
-TARGET = "praytic/youtd2-dev"
+TARGET = "praytic/youtd2-test"
 CHANNELS = {
     "windows.zip": "windows-dev",
     "linux.zip": "linux-dev",
