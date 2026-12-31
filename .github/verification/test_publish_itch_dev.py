@@ -47,6 +47,7 @@ class ItchDevUploadTests(unittest.TestCase):
             for name in CHANNELS), encoding="ascii")
 
     def test_exact_four_dev_pushes(self):
+        self.assertEqual(TARGET, "praytic/youtd2-test")
         upload(self.dist, self.butler, self.env, self.runner)
         self.assertEqual(self.runner.call_count, 5)
         self.assertEqual(self.runner.call_args_list[0].args[0],
@@ -71,6 +72,8 @@ class ItchDevUploadTests(unittest.TestCase):
             ("ITCH_DEV_ENABLED", ""),
             ("ITCH_DEV_ENABLED", "false"),
             ("ITCH_DEV_TARGET", "praytic/youtd2"),
+            ("ITCH_DEV_TARGET", "praytic/yt2"),
+            ("ITCH_DEV_TARGET", "praytic/youtd2-dev"),
             ("ITCH_DEV_TARGET", ""),
             ("GITHUB_SHA", "main"),
             ("BUTLER_API_KEY", ""),
