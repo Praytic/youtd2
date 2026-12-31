@@ -1,0 +1,43 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://settings.gd" id="1"]
+
+[node name="TelemetrySettings" type="MarginContainer"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/margin_left = 28
+theme_override_constants/margin_top = 24
+theme_override_constants/margin_right = 28
+theme_override_constants/margin_bottom = 24
+script = ExtResource("1")
+
+[node name="Options" type="VBoxContainer" parent="."]
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="Options"]
+theme_override_font_sizes/font_size = 26
+text = "Telemetry settings"
+
+[node name="PilotNote" type="Label" parent="Options"]
+text = "This pilot uses synthetic data and records it in memory on this device."
+autowrap_mode = 2
+
+[node name="Diagnostics" type="CheckButton" parent="Options"]
+text = "Diagnostics"
+
+[node name="DiagnosticsHelp" type="Label" parent="Options"]
+text = "Allow health counters for slow frames and retries."
+autowrap_mode = 2
+
+[node name="Gameplay" type="CheckButton" parent="Options"]
+text = "Gameplay"
+
+[node name="GameplayHelp" type="Label" parent="Options"]
+text = "Allow fixture outcomes starting with your next solo match. Multiplayer is always off."
+autowrap_mode = 2
+
+[node name="Status" type="Label" parent="Options"]
+autowrap_mode = 2
