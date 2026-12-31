@@ -12,6 +12,10 @@ on:
         description: 'Export and validate all four platforms without publishing'
         type: boolean
         default: false
+      upload_itch_dev:
+        description: 'Upload verified archives to the private itch.io development project'
+        type: boolean
+        default: false
 
 permissions:
   actions: read
@@ -183,13 +187,15 @@ jobs:
 
   nightly:
     needs: verification
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.validate_exports))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.validate_exports || (inputs.upload_itch_dev && vars.YOUTD2_ITCH_DEV_UPLOADS == 'true'))))
     permissions:
       actions: read
       contents: write
       id-token: write
     uses: ./.github/workflows/github-actions-youtd.yml
     with:
-      validation_only: ${{ github.event_name == 'workflow_dispatch' }}
+      validation_only: ${{ github.event_name == 'workflow_dispatch' && (inputs.validate_exports || !inputs.upload_itch_dev) }}
+      manual_itch_dev: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_itch_dev && !inputs.validate_exports }}
     secrets:
       RCLONE_GDRIVE_CONF: ${{ secrets.RCLONE_GDRIVE_CONF }}
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
