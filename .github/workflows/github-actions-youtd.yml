@@ -7,6 +7,10 @@ on:
         description: 'Export and validate locally on the runner without distributing archives'
         type: boolean
         default: false
+      manual_itch_dev:
+        description: 'Explicitly requested private dev upload from manual dispatch'
+        type: boolean
+        default: false
     secrets:
       RCLONE_GDRIVE_CONF:
         required: true
@@ -20,7 +24,7 @@ concurrency:
 
 jobs:
   package:
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.validation_only))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.validation_only || (inputs.manual_itch_dev && vars.YOUTD2_ITCH_DEV_UPLOADS == 'true'))))
     permissions:
       contents: read
       actions: read
@@ -89,7 +93,7 @@ jobs:
           fi
         shell: bash
       - name: Export and check all platforms
-        if: inputs.validation_only || steps.candidate.outputs.tag != '' || (github.event_name == 'schedule' && !inputs.validation_only && vars.YOUTD2_ITCH_DEV_UPLOADS == 'true')
+        if: inputs.validation_only || steps.candidate.outputs.tag != '' || ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.manual_itch_dev)) && !inputs.validation_only && vars.YOUTD2_ITCH_DEV_UPLOADS == 'true')
         run: |
           sed -i "s/^config\/version=.*/config\/version=\"nightly-${GITHUB_SHA:0:12}\"/" project.godot
           bash .github/verification/setup_godot.sh --export
@@ -97,7 +101,7 @@ jobs:
           cd "$RUNNER_TEMP/dist"
           sha256sum linux.zip macos.zip web.zip windows.zip > SHA256SUMS
       - name: Validate all four archives
-        if: inputs.validation_only || steps.candidate.outputs.tag != '' || (github.event_name == 'schedule' && !inputs.validation_only && vars.YOUTD2_ITCH_DEV_UPLOADS == 'true')
+        if: inputs.validation_only || steps.candidate.outputs.tag != '' || ((github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.manual_itch_dev)) && !inputs.validation_only && vars.YOUTD2_ITCH_DEV_UPLOADS == 'true')
         working-directory: ${{ runner.temp }}/dist
         shell: bash
         run: |
@@ -107,7 +111,7 @@ jobs:
             printf '%s: valid (%s bytes)\n' "$archive" "$(stat -c%s "$archive")" >> "$GITHUB_STEP_SUMMARY"
           done
       - name: Stage only validated archives
-        if: github.event_name == 'schedule' && !inputs.validation_only && (steps.candidate.outputs.tag != '' || vars.YOUTD2_ITCH_DEV_UPLOADS == 'true')
+        if: ${{ !inputs.validation_only && ((github.event_name == 'schedule' && (steps.candidate.outputs.tag != '' || vars.YOUTD2_ITCH_DEV_UPLOADS == 'true')) || (github.event_name == 'workflow_dispatch' && inputs.manual_itch_dev && vars.YOUTD2_ITCH_DEV_UPLOADS == 'true')) }}
         uses: actions/upload-artifact@v4
         with:
           name: packages-${{ github.sha }}
@@ -159,7 +163,7 @@ jobs:
 
   itch_dev:
     needs: package
-    if: github.ref == 'refs/heads/main' && github.event_name == 'schedule' && !inputs.validation_only && vars.YOUTD2_ITCH_DEV_UPLOADS == 'true'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.manual_itch_dev)) && !inputs.validation_only && vars.YOUTD2_ITCH_DEV_UPLOADS == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     environment: itch-dev
@@ -196,5 +200,6 @@ jobs:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
           ITCH_DEV_TARGET: ${{ vars.ITCH_DEV_TARGET }}
           ITCH_DEV_ENABLED: ${{ vars.YOUTD2_ITCH_DEV_UPLOADS }}
+          ITCH_DEV_MANUAL: ${{ inputs.manual_itch_dev && !inputs.validation_only }}
         shell: bash
         run: python3 .github/verification/publish_itch_dev.py --dist dist --butler "$RUNNER_TEMP/butler/butler" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -83,6 +83,27 @@ class ItchDevUploadTests(unittest.TestCase):
                     upload(self.dist, self.butler, self.env | {name: value}, self.runner)
         self.runner.assert_not_called()
 
+    def test_explicit_manual_main_dev_upload(self):
+        upload(self.dist, self.butler, self.env | {
+            "GITHUB_EVENT_NAME": "workflow_dispatch", "ITCH_DEV_MANUAL": "true"
+        }, self.runner)
+        self.assertEqual(self.runner.call_count, 5)
+
+    def test_manual_upload_still_requires_all_guards(self):
+        manual = self.env | {"GITHUB_EVENT_NAME": "workflow_dispatch",
+                             "ITCH_DEV_MANUAL": "true"}
+        for name, value in (
+            ("ITCH_DEV_MANUAL", "false"),
+            ("GITHUB_EVENT_NAME", "pull_request"),
+            ("GITHUB_EVENT_NAME", "push"),
+            ("GITHUB_REF", "refs/heads/other"),
+            ("ITCH_DEV_ENABLED", "false"),
+            ("ITCH_DEV_TARGET", "praytic/yt2"),
+        ):
+            with self.subTest(name=name, value=value), self.assertRaises(DevUploadError):
+                upload(self.dist, self.butler, manual | {name: value}, self.runner)
+        self.runner.assert_not_called()
+
     def test_late_archive_corruption_prevents_all_uploads(self):
         (self.dist / "web.zip").write_bytes(b"incorrect")
         with self.assertRaises(DevUploadError):

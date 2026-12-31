@@ -86,10 +86,13 @@ def existing_channels(butler, child_env, runner):
 
 
 def upload(dist, butler, environment, runner=subprocess.run):
-    if not (environment.get("GITHUB_EVENT_NAME") == "schedule"
+    event = environment.get("GITHUB_EVENT_NAME")
+    allowed_event = event == "schedule" or (
+        event == "workflow_dispatch" and environment.get("ITCH_DEV_MANUAL") == "true")
+    if not (allowed_event
             and environment.get("GITHUB_REF") == "refs/heads/main"
             and environment.get("ITCH_DEV_ENABLED") == "true"):
-        raise DevUploadError("Only opted-in scheduled main builds may upload")
+        raise DevUploadError("Only opted-in scheduled or explicitly requested manual main builds may upload")
     if environment.get("ITCH_DEV_TARGET") != TARGET:
         raise DevUploadError("Development target is not explicitly configured")
     sha = environment.get("GITHUB_SHA", "")
