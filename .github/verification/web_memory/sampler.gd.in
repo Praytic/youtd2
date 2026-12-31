@@ -1,0 +1,87 @@
+extends Node
+
+# Opt-in autoload for a disposable single-player diagnostic export only.
+# Never included in regular builds; no network, player identifiers or game events.
+const SAMPLE_SECONDS := 1.0
+const REPORT_SECONDS := 15.0
+const MAX_REPORTS := 600
+
+var _wave := 0
+var _started_msec := 0
+var _since_sample := 0.0
+var _since_report := 0.0
+var _reports := 0
+var _peak: Dictionary = {}
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_started_msec = Time.get_ticks_msec()
+	SimBus.wave_started.connect(_on_wave_started)
+	SimBus.local_game_outcome_observed.connect(_on_game_outcome)
+	_sample()
+	_report("startup")
+
+func _sample() -> Dictionary:
+	# Static allocator monitors are not supported by every release template.
+	# Use null instead of misleading zeroes. These are not WASM linear memory.
+	var static_bytes := Performance.get_monitor(Performance.MEMORY_STATIC)
+	var static_peak := Performance.get_monitor(Performance.MEMORY_STATIC_MAX)
+	var values := {
+		"static_bytes": int(static_bytes) if static_bytes > 0 else null,
+		"static_process_peak_bytes": int(static_peak) if static_peak > 0 else null,
+		"objects": int(Performance.get_monitor(Performance.OBJECT_COUNT)),
+		"nodes": int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT)),
+		"resources": int(Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT)),
+		"orphan_nodes": int(Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT)),
+		"render_bytes": int(Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)),
+	}
+	for key in values:
+		var value = values[key]
+		if value != null:
+			_peak[key] = maxi(int(_peak.get(key, value)), int(value))
+	return values
+
+func _report(phase: String) -> void:
+	if _reports >= MAX_REPORTS:
+		return
+	var values := _sample()
+	print("WEB_MEMORY_DIAG " + JSON.stringify({
+		"build": ProjectSettings.get_setting("application/config/version"),
+		"debug": OS.is_debug_build(), "phase": phase, "wave": _wave,
+		"seconds": snappedf((Time.get_ticks_msec() - _started_msec) / 1000.0, 0.1), "current": values,
+		"sampled_peak": _peak,
+	}))
+	_reports += 1
+	_since_report = 0.0
+
+func _process(delta: float) -> void:
+	if _reports >= MAX_REPORTS:
+		set_process(false)
+		return
+	# Sample with the presentation process, not the deterministic game tick.
+	_since_sample += delta
+	_since_report += delta
+	if _since_sample >= SAMPLE_SECONDS:
+		_since_sample = 0.0
+		_sample()
+	if _since_report >= REPORT_SECONDS:
+		_report("heartbeat")
+
+func _on_wave_started(player_id: int, level: int, _source: String, dropped: bool) -> void:
+	if dropped or _reports >= MAX_REPORTS:
+		return
+	var player := PlayerManager.get_local_player()
+	if player == null or player.get_id() != player_id or _wave == level:
+		return
+	if _wave != 0:
+		_report("next_wave_boundary")
+	_wave = level
+	_peak.clear()
+	_report("wave_start")
+
+func _on_game_outcome(_player_id: int, _team_id: int, _outcome: String, finished: bool, _neverending: bool) -> void:
+	if finished:
+		_report("outcome")
+		set_process(false)
+		SimBus.wave_started.disconnect(_on_wave_started)
+		SimBus.local_game_outcome_observed.disconnect(_on_game_outcome)
