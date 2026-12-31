@@ -1,0 +1,333 @@
+extends Node
+
+# This autoload is installed only in the disposable verification project.
+const SEED_VALUE := 42973
+const RECORD_LAST_TICK := 180
+const CHAT_CANARY := "synthetic-ordinary-chat-canary-f738ba2f"
+const COMMAND_BY_KIND := {"ready": "/ready", "pause": "/pause", "unpause": "/unpause"}
+
+var replaying := false
+var _failed := false
+var _finishing := false
+var _output_path := ""
+var _last_tick := RECORD_LAST_TICK
+var _actions: Array[Dictionary] = []
+var _checkpoints: Array[Dictionary] = []
+var _replay_slots: Dictionary = {}
+var _replay_checkpoints: Dictionary = {}
+var _canary_count := 0
+var _suppressed_wisdom := 0
+var _next_sealed_tick := 0
+var _next_completed_tick := 0
+var _pause_clock := 0.0
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() < 2 or args.size() > 3 or (args[0] != "record" and args[0] != "replay"):
+		_fail("arguments")
+		return
+	replaying = args[0] == "replay"
+	_output_path = args[1]
+	if args.size() != (3 if replaying else 2):
+		_fail("arguments")
+		return
+	if not replaying:
+		SimBus.timeslot_sealed.connect(_record_sealed_slot)
+	start.call_deferred(args[2] if replaying else "")
+
+
+func start(input_path: String) -> void:
+	var title := get_tree().current_scene as TitleScreen
+	if (title == null or not multiplayer.is_server() or Config.run_auto_playtest_bot()
+			or Config.enable_online_multiplayer() or Config.update_ticks_per_physics_tick() != 1
+			or ProjectSettings.get_setting("application/config/trace_logging")
+			or ProjectSettings.get_setting("physics/common/physics_ticks_per_second") != 30):
+		_fail("startup configuration")
+		return
+
+	if replaying:
+		if not _load_replay(input_path):
+			return
+	else:
+		# Set a nonempty synthetic preference. The second process has an isolated
+		# profile, so economy state can only match by applying the recorded payload.
+		Settings.set_setting(Settings.WISDOM_UPGRADES_CACHED, {
+			WisdomUpgradeProperties.Id.ELEMENT_MASTERY: true,
+			WisdomUpgradeProperties.Id.MASTERY_OF_LOGISTICS: true,
+		})
+
+	seed(SEED_VALUE)
+	Globals.local_rng.seed = SEED_VALUE
+	Settings.set_setting(Settings.ENABLE_SFX, false)
+	Settings.set_setting(Settings.SHOW_TUTORIAL_ON_START, false)
+	title.start_game(PlayerMode.enm.SINGLEPLAYER, Constants.WAVE_COUNT_FULL,
+		GameMode.enm.BUILD, Difficulty.enm.BEGINNER, TeamMode.enm.ONE_PLAYER_PER_TEAM,
+		SEED_VALUE, Globals.ConnectionType.ENET, [multiplayer.get_unique_id()], {})
+
+
+func _load_replay(input_path: String) -> bool:
+	var input := FileAccess.open(input_path, FileAccess.READ)
+	if input == null:
+		_fail("replay input")
+		return false
+	# The launcher has already checked this file against the exact v1 schema.
+	var match_data: Dictionary = JSON.parse_string(input.get_as_text())
+	_last_tick = int(match_data["last_tick"])
+	for checkpoint: Dictionary in match_data["checkpoints"]:
+		_replay_checkpoints[int(checkpoint["tick"])] = true
+	for row: Dictionary in match_data["actions"]:
+		var action: Action
+		var kind: String = row["kind"]
+		match kind:
+			"select_builder":
+				action = ActionSelectBuilder.make(int(row["builder_id"]))
+			"select_wisdom_upgrades":
+				var enabled: Dictionary = {}
+				for upgrade_id in WisdomUpgradeProperties.get_id_list():
+					enabled[upgrade_id] = false
+				for upgrade_id in row["wisdom_ids"]:
+					var id := int(upgrade_id)
+					if not enabled.has(id):
+						_fail("replay wisdom id")
+						return false
+					enabled[id] = true
+				action = ActionSelectWisdomUpgrades.make(enabled)
+			_:
+				if not COMMAND_BY_KIND.has(kind):
+					_fail("replay action kind")
+					return false
+				action = ActionChat.make(COMMAND_BY_KIND[kind])
+
+		var serialized := action.serialize()
+		serialized[Action.Field.PLAYER_ID] = 0
+		var tick := int(row["tick"])
+		if not _replay_slots.has(tick):
+			_replay_slots[tick] = []
+		_replay_slots[tick].append(serialized)
+	return true
+
+
+func _physics_process(_delta: float) -> void:
+	if not replaying or _failed or _finishing:
+		return
+	var game := get_tree().current_scene as GameScene
+	if game == null:
+		return
+
+	# This autoload precedes GameClient in scene order. Deliver exactly one slot
+	# per physics frame and let the real GameClient process it.
+	var client := game._game_client
+	var tick := client.get_current_tick()
+	if (client._game_host.is_physics_processing() or not client._timeslot_map.is_empty()
+			or tick != _next_completed_tick or tick > _last_tick):
+		_fail("replay timeslot delivery")
+		return
+	var slot: Array = _replay_slots.get(tick, [])
+	client.receive_timeslots({tick: slot})
+
+
+func _record_sealed_slot(tick: int, count: int, _player_ids: Array[int], _types: Array[int]) -> void:
+	if _failed or _finishing:
+		return
+	var game := get_tree().current_scene as GameScene
+	if game == null or tick != _next_sealed_tick:
+		_fail("sealed slot sequence")
+		return
+	_next_sealed_tick += 1
+
+	# GameHost creates this slot before emitting the signal and before delivering
+	# it. Only the allowlisted projection ever leaves this callback.
+	var queue: Dictionary = game._game_client._game_host._player_timeslot_send_queue.get(0, {})
+	if not queue.has(tick) or queue[tick].size() != count:
+		_fail("sealed slot unavailable")
+		return
+	var retained_index := 0
+	for action: Dictionary in queue[tick]:
+		var row := {"tick": tick, "action_index": retained_index, "seat": 0}
+		if action.get(Action.Field.PLAYER_ID) != 0:
+			_fail("unsupported seat")
+			return
+		match action.get(Action.Field.TYPE):
+			Action.Type.SELECT_BUILDER:
+				if action.size() != 3 or action.get(Action.Field.BUILDER_ID) != 1:
+					_fail("unsupported builder payload")
+					return
+				row["kind"] = "select_builder"
+				row["builder_id"] = 1
+			Action.Type.SELECT_WISDOM_UPGRADES:
+				if action.size() != 3 or not action.get(Action.Field.WISDOM_UPGRADES) is Dictionary:
+					_fail("unsupported wisdom payload")
+					return
+				var upgrades: Dictionary = action[Action.Field.WISDOM_UPGRADES]
+				var known_ids := WisdomUpgradeProperties.get_id_list()
+				var enabled_ids: Array[int] = []
+				if upgrades.size() != known_ids.size():
+					_fail("unsupported wisdom payload")
+					return
+				for upgrade_id in upgrades:
+					if not upgrade_id is int or not known_ids.has(upgrade_id) or not upgrades[upgrade_id] is bool:
+						_fail("unsupported wisdom payload")
+						return
+					if upgrades[upgrade_id]:
+						enabled_ids.append(upgrade_id)
+				enabled_ids.sort()
+				row["kind"] = "select_wisdom_upgrades"
+				row["wisdom_ids"] = enabled_ids
+			Action.Type.CHAT:
+				if action.size() != 3 or not action.get(Action.Field.CHAT_MESSAGE) is String:
+					_fail("unsupported chat payload")
+					return
+				var message: String = action[Action.Field.CHAT_MESSAGE]
+				if not message.begins_with("/"):
+					if message == CHAT_CANARY:
+						_canary_count += 1
+					continue
+
+				var kind = COMMAND_BY_KIND.find_key(message)
+				if kind == null:
+					_fail("unsupported chat command")
+					return
+				row["kind"] = kind
+			_:
+				_fail("unsupported action")
+				return
+		_actions.append(row)
+		retained_index += 1
+
+
+# Called by the copy-only add_action hook during replay. Builder setup still
+# runs, but the second process may only consume actions from the recording.
+func suppress_generated_action(action: Action) -> void:
+	if action.serialize().get(Action.Field.TYPE) != Action.Type.SELECT_WISDOM_UPGRADES:
+		_fail("unexpected replay-generated action")
+		return
+	_suppressed_wisdom += 1
+	if _suppressed_wisdom > 1:
+		_fail("duplicate replay-generated wisdom")
+
+
+# Called after GameClient has applied the turn and updated the simulation.
+func completed_tick(client: GameClient, tick: int) -> void:
+	if _failed or _finishing:
+		return
+	var game := get_tree().current_scene as GameScene
+	var player := PlayerManager.get_local_player()
+	if (game == null or game._game_client != client or player == null or player.get_id() != 0
+			or PlayerManager.get_player_list().size() != 1 or client._turn_length != 1
+			or Globals.get_update_ticks_per_physics_tick() != 1 or tick != _next_completed_tick):
+		_fail("completed slot sequence")
+		return
+	_next_completed_tick += 1
+
+	if not replaying or _replay_checkpoints.has(tick):
+		var state := _state_projection(game, player)
+		var digest := JSON.stringify(state, "", true, true).sha256_text()
+		_checkpoints.append({"tick": tick, "state_sha256": digest})
+
+	if not replaying:
+		_drive_recording(game, player, tick)
+	if tick == _last_tick and not _failed:
+		_finishing = true
+		client.set_physics_process(false)
+		client._game_host.set_physics_process(false)
+		_finish.call_deferred()
+
+
+func _drive_recording(game: GameScene, player: Player, tick: int) -> void:
+	var client := game._game_client
+	match tick:
+		0:
+			game._builder_menu._on_generic_button_pressed(1)
+		1:
+			if player._have_placeholder_builder or player.get_builder().get_id() != 1:
+				_fail("builder selection")
+				return
+			client.add_action(ActionChat.make("/ready"))
+		6:
+			if not player.is_ready() or not game._game_time._enabled:
+				_fail("ready did not start the wave")
+				return
+			_pause_clock = game._game_time.get_time()
+			client.add_action(ActionChat.make("/pause"))
+		7:
+			if not client._paused_by_host or game._game_time.get_time() != _pause_clock:
+				_fail("pause did not stop the clock")
+				return
+			client.add_action(ActionChat.make(CHAT_CANARY))
+		10:
+			if not client._paused_by_host or game._game_time.get_time() != _pause_clock:
+				_fail("clock advanced during pause")
+				return
+			client.add_action(ActionChat.make("/unpause"))
+		11:
+			if client._paused_by_host or game._game_time.get_time() <= _pause_clock:
+				_fail("unpause did not resume the clock")
+		RECORD_LAST_TICK:
+			if _canary_count != 1 or Utils.get_creep_list().is_empty():
+				_fail("recording coverage")
+
+
+func _state_projection(game: GameScene, player: Player) -> Dictionary:
+	var client := game._game_client
+	var team := player.get_team()
+	var wave := player._wave_spawner.get_wave(team.get_level())
+	var builder := player.get_builder()
+	var creeps: Array[Array] = []
+	for creep in Utils.get_creep_list():
+		var position := creep.get_position_wc3_2d()
+		creeps.append([creep.get_uid(), creep.get_spawn_level(), creep.get_size(),
+			creep.get_health(), position.x, position.y])
+	var towers: Array[Array] = []
+	for tower in Utils.get_tower_list():
+		towers.append([tower.get_uid(), tower.get_id(), tower.get_level(), tower.get_exp()])
+	var wisdom_modifications: Array[Array] = []
+	for modification: Modification in player.get_wisdom_modifier().get_modification_list():
+		wisdom_modifications.append([modification.type, modification.value_base, modification.level_add])
+	return {
+		"clock": [game._game_time._enabled, game._game_time.get_time()],
+		"synced_rng_state": str(Globals.synced_rng.state),
+		"pause": client._paused_by_host,
+		"ready": player.is_ready(),
+		"builder": [player._have_placeholder_builder, builder.get_id() if builder != null else -1],
+		"wisdom": [player.get_builder_wisdom_multiplier(), player.get_tower_exp_bonus(),
+			player.get_attack_range_bonus(), player.get_max_element_level_bonus(),
+			player.get_max_tower_level_bonus(), wisdom_modifications],
+		"economy": [player.get_gold(), player.get_gold_farmed(), player.get_tomes(),
+			player.get_food(), player.get_food_cap(), player.get_total_damage()],
+		"team": [team.get_level(), team.get_lives_percent(), team.finished_the_game()],
+		"wave": [wave.state if wave != null else -1, player.wave_is_in_progress()],
+		"timers": [game._game_start_timer.is_stopped(), game._game_start_timer.get_time_left(),
+			team.get_next_wave_timer().is_stopped(), team.get_next_wave_timer().get_time_left()],
+		"creeps": creeps,
+		"towers": towers,
+	}
+
+
+func _finish() -> void:
+	var output := FileAccess.open(_output_path, FileAccess.WRITE)
+	if output == null:
+		_fail("verification output")
+		return
+	var result := {"last_tick": _last_tick, "checkpoints": _checkpoints}
+	if replaying:
+		result["suppressed_wisdom"] = _suppressed_wisdom
+	else:
+		result["actions"] = _actions
+	output.store_line(JSON.stringify(result))
+	output.close()
+
+	EventBus.player_requested_quit_to_title.emit()
+	while not get_tree().current_scene is TitleScreen:
+		await get_tree().process_frame
+	await get_tree().process_frame
+	print("TELEMETRY_REPLAY_FINISHED")
+	get_tree().quit()
+
+
+func _fail(reason: String) -> void:
+	if _failed:
+		return
+	_failed = true
+	print("TELEMETRY_REPLAY_FAILED ", reason)
+	get_tree().quit(1)
