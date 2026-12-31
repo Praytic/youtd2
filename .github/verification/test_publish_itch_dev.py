@@ -56,7 +56,7 @@ class ItchDevUploadTests(unittest.TestCase):
             args = call.args[0]
             self.assertEqual(args[:4], [str(self.butler), "push", str(self.dist / name),
                                          f"{TARGET}:{channel}"])
-            self.assertIn("--hidden", args)
+            self.assertNotIn("--hidden", args)
             self.assertIn("--if-changed", args)
             self.assertRegex(args[-1], r"^nightly-a{12}-[0-9a-f]{12}$")
             self.assertNotIn("fake-test-key", " ".join(args))
@@ -136,7 +136,7 @@ class ItchDevUploadTests(unittest.TestCase):
             upload(self.dist, self.butler, self.env, self.runner)
         self.assertEqual(self.runner.call_count, 2)
 
-    def test_second_nightly_uses_existing_channels_without_hidden(self):
+    def test_second_nightly_preserves_existing_channels(self):
         self.runner.return_value = self.status_result(list(CHANNELS.values()))
         upload(self.dist, self.butler, self.env, self.runner)
         self.assertEqual(self.runner.call_count, 5)
@@ -144,12 +144,13 @@ class ItchDevUploadTests(unittest.TestCase):
             self.assertNotIn("--hidden", call.args[0])
             self.assertIn("--if-changed", call.args[0])
 
-    def test_partial_retry_only_creates_missing_channels_hidden(self):
+    def test_partial_retry_never_creates_hidden_channels(self):
         self.runner.return_value = self.status_result(["windows-dev", "linux-dev"])
         upload(self.dist, self.butler, self.env, self.runner)
         self.assertEqual(self.runner.call_count, 5)
-        for call, channel in zip(self.runner.call_args_list[1:], CHANNELS.values()):
-            self.assertEqual("--hidden" in call.args[0], channel in {"mac-dev", "web-dev"})
+        for call in self.runner.call_args_list[1:]:
+            self.assertNotIn("--hidden", call.args[0])
+            self.assertIn("--if-changed", call.args[0])
 
     def test_status_failure_and_wrong_target_prevent_pushes(self):
         cases = [

@@ -199,7 +199,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         shell: bash
         run: test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
-      - name: Upload validated archives to hidden development channels
+      - name: Upload validated archives to development channels
         env:
           BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
           ITCH_DEV_TARGET: ${{ vars.ITCH_DEV_TARGET }}

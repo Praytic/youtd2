@@ -108,17 +108,15 @@ def upload(dist, butler, environment, runner=subprocess.run):
     manifest_sha = verify_archives(dist)
     version = f"nightly-{sha[:12]}-{manifest_sha[:12]}"
     # All archives have passed integrity checks before the first external call.
-    # Existing channels retain their visibility; the separately verified
-    # restricted project is the access boundary. Butler rejects --hidden on
-    # existing channels, so only newly created channels receive that flag.
+    # The draft project is the access boundary; new channels are downloadable.
+    # Existing channels retain the visibility configured on the edit-game page.
     child_env = {"BUTLER_API_KEY": key, "PATH": environment.get("PATH", "/usr/bin:/bin"),
                  "HOME": environment.get("HOME", "/tmp")}
-    known = existing_channels(butler, child_env, runner)
+    existing_channels(butler, child_env, runner)
     for name, channel in CHANNELS.items():
         try:
-            flags = ["--hidden"] if channel not in known else []
             runner([str(butler), "push", str(dist / name), f"{TARGET}:{channel}",
-                    *flags, "--if-changed", "--userversion", version],
+                    "--if-changed", "--userversion", version],
                    env=child_env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                    check=True, timeout=600)
         except (OSError, subprocess.SubprocessError):
