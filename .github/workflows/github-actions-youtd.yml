@@ -14,6 +14,10 @@ on:
     secrets:
       RCLONE_GDRIVE_CONF:
         required: true
+      BUTLER_API_KEY:
+        # The itch-dev environment supplies the value at the upload job.
+        # Explicit caller mapping is needed for environment secrets in reusable workflows.
+        required: true
 
 permissions:
   contents: read

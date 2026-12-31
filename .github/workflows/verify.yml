@@ -198,3 +198,4 @@ jobs:
       manual_itch_dev: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_itch_dev && !inputs.validate_exports }}
     secrets:
       RCLONE_GDRIVE_CONF: ${{ secrets.RCLONE_GDRIVE_CONF }}
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
