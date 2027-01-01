@@ -4,9 +4,6 @@ class_name HoradricCube
 # NOTE: implements transmutation of items. The UI for
 # horadric cube is located in ItemStashMenu scene. Items are
 # stored inside ItemContainer which is child of GameScene.
-# 
-# Tests for some horadric functions can be found in
-# TestHoradricTool.gd
 
 
 # NOTE: these values must match the id's in

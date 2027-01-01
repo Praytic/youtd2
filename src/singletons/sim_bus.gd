@@ -430,19 +430,3 @@ signal local_game_outcome_observed(player_id: int, team_id: int, outcome: String
 # typed name array and reads the local player only
 # when a subscriber listens.
 signal lagging_players_received(tick: int, player_id: int, lagging_player_names: Array[String])
-
-const TRACE_RECORDER_SCRIPT: Script = preload("res://src/singletons/trace_recorder.gd")
-
-
-# The trace recorder is the first subscriber. It is
-# connected only when trace logging is on, so a normal
-# game runs with no subscribers and emissions cost one
-# signal dispatch with no connections. Set the gate in
-# override.cfg to collect a trace:
-#
-#     [application]
-#     config/trace_logging=true
-func _ready() -> void:
-	if ProjectSettings.get_setting("application/config/trace_logging", false):
-		var trace_recorder: Node = TRACE_RECORDER_SCRIPT.new()
-		add_child(trace_recorder)

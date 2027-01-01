@@ -131,13 +131,6 @@ func _ready():
 	for player in player_list:
 		player.generate_waves()
 
-	var test_item_list: Array = Config.test_item_list()
-	for player in player_list:
-		for item_id in test_item_list:
-			var item: Item = Item.make(item_id, player)
-			var item_stash: ItemContainer = player.get_item_stash()
-			item_stash.add_item(item)
-
 	_game_start_timer.start(Constants.TIME_BEFORE_FIRST_WAVE)
 
 	_check_nodes_mapped_to_players()
@@ -151,32 +144,6 @@ func _ready():
 
 #	NOTE: 515 is Lesser Iron Defender, average placeholder looking tower
 	_range_checker.set_tower(515)
-
-#	NOTE: tower tests need to run after everything else has
-#	been initialized
-	if Config.run_test_towers_tool():
-		TestTowersTool.run(self, local_player)
-
-	if Config.run_test_items_tool():
-		TestItemsTool.run(self, local_player)
-
-	if Config.run_test_horadric_tool():
-		TestHoradricTool.run(local_player)
-
-	if Config.run_test_game_over():
-		TestGameOver.run(_game_client, _team_container)
-
-	if Config.run_auto_playtest_bot():
-		PlaytestBot.run(_build_space)
-
-	if Config.run_test_tower_sprite_size():
-		TestTowerSpriteSize.run()
-
-	if Config.run_test_item_drop_chances():
-		TestItemDropChances.run()
-
-	if Config.run_test_item_stash_scroll():
-		TestItemStashScroll.run(_hud, local_player)
 
 
 func _unhandled_input(event: InputEvent):

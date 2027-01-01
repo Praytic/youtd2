@@ -2,7 +2,7 @@ extends MainLoop
 
 
 # NOTE: this script works for most towers but stumbles on
-# some. Run TestTowersTool to check which towers failed and
+# some. Check failed conversions with TestTowersTool and
 # fix manually.
 
 
