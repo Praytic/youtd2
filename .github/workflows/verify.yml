@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  HARNESS_REVISION: 1c8662309d104164d0c1e0b9382049e882068813
+  HARNESS_REVISION: 5d9dbf364426d2e13c7997835f12ec50e189d8ff
 
 concurrency:
   group: youtd2-nightly-release
@@ -34,7 +34,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [policy, replay, Consistency, Economy, Lockstep, Session, Towers, Waves]
+        suite: [gameplay, policy, replay, Consistency, Economy, Lockstep, Session, Towers, Waves]
     steps:
       - &harness
         uses: actions/checkout@v4

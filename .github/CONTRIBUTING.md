@@ -8,8 +8,12 @@ You can contribute in different ways:
 - Write a suggestion in Discussions
 - Submit a modification to source code!
 
-For the last one, you will need to download the Godot editor and obtain assets.
-Read below to find out how to obtain assets.
+## Test a gameplay change
+
+Install Godot 4.3 and Python 3.10 or later. Run `python3 tests/run.py` from the game root.
+The public scenarios run without game assets, a GitHub token or a private checkout.
+Add a regression case to the same pull request as your fix. See the [scenario guide](../tests/README.md)
+for examples, local debugging and the meaning of each check.
 
 ## Editing the game in the Godot editor
 

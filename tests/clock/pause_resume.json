@@ -1,0 +1,10 @@
+{
+  "source": "src/game_scene/game_time.gd",
+  "driver": "tests/drivers/game_time.gd",
+  "steps": [
+    {"delta": 1, "expect": {"elapsed": 0}},
+    {"enabled": true, "delta": 0.25, "expect": {"elapsed": 0.25}},
+    {"enabled": false, "delta": 3, "expect": {"elapsed": 0.25}},
+    {"enabled": true, "delta": 0.5, "expect": {"elapsed": 0.75}}
+  ]
+}
