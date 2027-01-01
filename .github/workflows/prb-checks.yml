@@ -1,0 +1,99 @@
+name: PR checks
+on:
+  workflow_run:
+    workflows: ['PR build request']
+    types: [completed]
+
+permissions:
+  contents: read
+
+env:
+  HARNESS_REVISION: 80902bc7d7cf6a4b1606bc3f56fbd3a262759adc
+
+concurrency:
+  group: youtd2-${{ github.event.workflow_run.head_sha || 'nightly' }}
+  cancel-in-progress: false
+
+jobs:
+  request:
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_run' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: harness-read
+      deployment: false
+    permissions:
+      checks: write
+      pull-requests: read
+      contents: read
+    outputs:
+      pull: ${{ steps.start.outputs.pull }}
+      verification_id: ${{ steps.start.outputs.verification_id }}
+      vale_id: ${{ steps.start.outputs.vale_id }}
+    steps:
+      - &harness
+        uses: actions/checkout@v4
+        with:
+          repository: Praytic/youtd2-harness
+          ref: ${{ env.HARNESS_REVISION }}
+          path: harness
+          token: ${{ secrets.YOUTD2_HARNESS_READ }}
+          persist-credentials: false
+      - id: start
+        uses: ./harness/actions/pr
+        with:
+          phase: start
+
+  checks:
+    needs: request
+    if: needs.request.result == 'success'
+    runs-on: ubuntu-latest
+    environment:
+      name: harness-read
+      deployment: false
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [policy, replay, Consistency, Economy, Lockstep, Session, Towers, Waves]
+    steps:
+      - *harness
+      - uses: ./harness/actions/check
+        with:
+          suite: ${{ matrix.suite }}
+          revision: ${{ github.event.workflow_run.head_sha }}
+          pull: ${{ needs.request.outputs.pull }}
+
+  docs:
+    needs: request
+    runs-on: ubuntu-latest
+    environment:
+      name: harness-read
+      deployment: false
+    timeout-minutes: 10
+    steps:
+      - *harness
+      - uses: ./harness/actions/check
+        with:
+          suite: vale
+          revision: ${{ github.event.workflow_run.head_sha }}
+          pull: ${{ needs.request.outputs.pull }}
+
+  report:
+    if: always() && needs.request.result == 'success'
+    needs: [request, checks, docs]
+    runs-on: ubuntu-latest
+    environment:
+      name: harness-read
+      deployment: false
+    permissions:
+      contents: read
+      checks: write
+    steps:
+      - *harness
+      - uses: ./harness/actions/pr
+        with:
+          phase: finish
+          verification_id: ${{ needs.request.outputs.verification_id }}
+          vale_id: ${{ needs.request.outputs.vale_id }}
+          verification: ${{ needs.checks.result }}
+          vale: ${{ needs.docs.result }}
