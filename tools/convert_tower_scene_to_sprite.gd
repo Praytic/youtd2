@@ -1,9 +1,8 @@
 extends MainLoop
 
 
-# NOTE: this script works for most towers but stumbles on
-# some. Check failed conversions with TestTowersTool and
-# fix manually.
+# NOTE: Check the converted sprites manually. Some tower
+# scenes need adjustments after conversion.
 
 
 func _initialize():
