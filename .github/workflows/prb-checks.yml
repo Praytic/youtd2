@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 env:
-  HARNESS_REVISION: 5d9dbf364426d2e13c7997835f12ec50e189d8ff
+  HARNESS_REVISION: c7ae01940e0b44a318501dd3d86c6763ec13e105
 
 concurrency:
   group: youtd2-${{ github.event.workflow_run.head_sha || 'nightly' }}
