@@ -1,0 +1,9 @@
+{
+  "source": "src/effects/effect_registry.gd",
+  "driver": "tests/drivers/effect_registry.gd",
+  "steps": [
+    {"cycles": 1, "parent_frees": false, "expect": {"active": 0, "scales": 0, "monotonic": true, "old_id_is_dead": true, "scale_preserved": true, "ids_issued": 1}},
+    {"cycles": 100, "parent_frees": false, "expect": {"active": 0, "scales": 0, "monotonic": true, "old_id_is_dead": true, "scale_preserved": true, "ids_issued": 100}},
+    {"cycles": 100, "parent_frees": true, "expect": {"active": 0, "scales": 0, "monotonic": true, "old_id_is_dead": true, "scale_preserved": true, "ids_issued": 200}}
+  ]
+}
