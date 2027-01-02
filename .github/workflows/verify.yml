@@ -9,7 +9,7 @@ on:
         type: boolean
         default: true
       upload_itch_dev:
-        description: Upload to the private itch.io dev project
+        description: Prepare private itch.io and GitHub draft releases
         type: boolean
         default: false
 
@@ -17,7 +17,7 @@ permissions:
   contents: read
 
 env:
-  HARNESS_REVISION: c7ae01940e0b44a318501dd3d86c6763ec13e105
+  HARNESS_REVISION: 2f966af8e826f898c87c29eadce6c6a84f357307
 
 concurrency:
   group: youtd2-nightly-release
@@ -49,62 +49,56 @@ jobs:
           suite: ${{ matrix.suite }}
           revision: ${{ github.sha }}
 
-  package:
+  validate:
     needs: checks
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && (inputs.validate_exports || (inputs.upload_itch_dev && vars.YOUTD2_ITCH_DEV_UPLOADS == 'true'))))
+    if: github.ref == 'refs/heads/main' && ((github.event_name == 'schedule' && vars.YOUTD2_NIGHTLY_RELEASES != 'true') || (github.event_name == 'workflow_dispatch' && inputs.validate_exports))
     runs-on: ubuntu-latest
     environment:
       name: harness-read
       deployment: false
     timeout-minutes: 100
-    outputs:
-      tag: ${{ steps.build.outputs.tag }}
     steps:
       - *harness
-      - uses: actions/checkout@v4
+      - &game
+        uses: actions/checkout@v4
         with:
           path: game
           ref: ${{ github.sha }}
           persist-credentials: false
+      - uses: ./harness/actions/package
+        with:
+          drive: ${{ secrets.RCLONE_GDRIVE_CONF }}
+          development: 'false'
+          validation_only: ${{ github.event_name == 'workflow_dispatch' && inputs.validate_exports }}
+
+  development_release:
+    needs: checks
+    if: github.ref == 'refs/heads/main' && vars.YOUTD2_NIGHTLY_RELEASES == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.upload_itch_dev && !inputs.validate_exports))
+    runs-on: ubuntu-latest
+    environment: itch-dev
+    timeout-minutes: 150
+    permissions:
+      contents: write
+    steps:
+      - *harness
+      - *game
       - id: build
         uses: ./harness/actions/package
         with:
           drive: ${{ secrets.RCLONE_GDRIVE_CONF }}
-          release: ${{ vars.YOUTD2_NIGHTLY_RELEASES }}
-          itch: ${{ vars.YOUTD2_ITCH_DEV_UPLOADS }}
-          validation_only: ${{ github.event_name == 'workflow_dispatch' && inputs.validate_exports }}
-          manual_itch_dev: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_itch_dev && !inputs.validate_exports }}
-
-  publish:
-    needs: package
-    if: github.event_name == 'schedule' && vars.YOUTD2_NIGHTLY_RELEASES == 'true' && needs.package.outputs.tag != ''
-    runs-on: ubuntu-latest
-    environment:
-      name: harness-read
-      deployment: false
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - *harness
-      - uses: ./harness/actions/publish
-        with:
-          tag: ${{ needs.package.outputs.tag }}
-
-  itch_dev:
-    needs: package
-    if: github.ref == 'refs/heads/main' && vars.YOUTD2_ITCH_DEV_UPLOADS == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.upload_itch_dev && !inputs.validate_exports))
-    runs-on: ubuntu-latest
-    environment: itch-dev
-    timeout-minutes: 50
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - *harness
-      - uses: ./harness/actions/itch
+          development: 'true'
+          validation_only: 'false'
+      - name: Update private itch.io channels
+        uses: ./harness/actions/itch
         with:
           butler_key: ${{ secrets.BUTLER_API_KEY }}
           target: ${{ vars.ITCH_DEV_TARGET }}
-          enabled: ${{ vars.YOUTD2_ITCH_DEV_UPLOADS }}
+          enabled: ${{ vars.YOUTD2_NIGHTLY_RELEASES }}
+          manual: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_itch_dev && !inputs.validate_exports }}
+      - name: Prepare GitHub development draft
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        uses: ./harness/actions/publish
+        with:
+          tag: ${{ steps.build.outputs.tag }}
+          enabled: ${{ vars.YOUTD2_NIGHTLY_RELEASES }}
           manual: ${{ github.event_name == 'workflow_dispatch' && inputs.upload_itch_dev && !inputs.validate_exports }}
