@@ -11,10 +11,8 @@ extends Node2D
 # when effect id is 0 it is treated as invalid. 0 needs to
 # be invalid because some tower scripts require that by
 # initializing effect id vars to 0.
-var _id_max: int = 1
-var _effect_map: Dictionary = {}
-var _effect_original_scale_map: Dictionary = {}
-var _free_id_list: Array = []
+const EffectRegistry = preload("res://src/effects/effect_registry.gd")
+var _registry = EffectRegistry.new()
 
 
 #########################
@@ -24,7 +22,7 @@ var _free_id_list: Array = []
 # NOTE: effect must be an AnimatedSprite2D scene
 func create_animated(effect_path: String, effect_pos: Vector3, _facing: float) -> int:
 	var id: int = _create_internal(effect_path)
-	var effect: Node2D = _effect_map[id]
+	var effect: Node2D = _registry.get_effect(id)
 	var pos_canvas: Vector2 = VectorUtils.wc3_to_canvas(effect_pos)
 	effect.position = pos_canvas
 	add_child(effect)
@@ -35,7 +33,7 @@ func create_animated(effect_path: String, effect_pos: Vector3, _facing: float) -
 
 func create_simple_at_unit_attached(effect_path: String, unit: Unit, body_part: Unit.BodyPart, z_offset: float) -> int:
 	var id: int = _create_internal(effect_path)
-	var effect: Node2D = _effect_map[id]
+	var effect: Node2D = _registry.get_effect(id)
 
 	var body_part_offset: Vector2 = unit.get_body_part_offset(body_part)
 	body_part_offset.y -= z_offset
@@ -47,37 +45,20 @@ func create_simple_at_unit_attached(effect_path: String, unit: Unit, body_part: 
 		effect.play()
 	else:
 		push_error("Couldn't add effect to unit because unit_visual is null. Make sure that Unit._set_visual_node() is called before any possible effects.")
+		_registry.forget(id)
+		effect.queue_free()
+
+		return 0
 
 	return id
 
 
 func get_effect(effect_id: int) -> Node2D:
-	if !_effect_map.has(effect_id):
-		return null
-
-#	NOTE: effects maybe become invalid if unit which carries
-#	the effect dies. Then a timer for destroying effect may
-#	trigger a call to get_effect. In such cases, clean up
-#	the effect and return null.
-	if !is_instance_valid(_effect_map[effect_id]):
-		_effect_map.erase(effect_id)
-
-		return null
-
-	var effect: Node2D = _effect_map[effect_id]
-
-	return effect
+	return _registry.get_effect(effect_id)
 
 
 func get_effect_original_scale(effect_id: int) -> Vector2:
-	if !_effect_original_scale_map.has(effect_id):
-		push_error("get_effect_original_scale() failed to find original effect scale")
-
-		return Vector2.ONE
-
-	var original_scale: Vector2 = _effect_original_scale_map[effect_id]
-
-	return original_scale
+	return _registry.get_original_scale(effect_id)
 
 
 #########################
@@ -116,20 +97,4 @@ func _create_internal(effect_path: String) -> int:
 	var enable_vfx: bool = Settings.get_bool_setting(Settings.ENABLE_VFX)
 	effect.visible = enable_vfx
 
-	var id: int = _make_effect_id()
-	_effect_map[id] = effect
-	_effect_original_scale_map[id] = effect.scale
-
-	return id
-
-
-func _make_effect_id() -> int:
-	if !_free_id_list.is_empty():
-		var id: int = _free_id_list.pop_back()
-
-		return id
-	else:
-		var id: int = _id_max
-		_id_max += 1
-
-		return id
+	return _registry.register(effect)
