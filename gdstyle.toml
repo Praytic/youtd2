@@ -186,4 +186,4 @@ exclude = [".godot", "addons"]
 # --- Quality: deliberately off, with the house reason ---
 "quality/type-hint" = "off"                      # Cannot express the house rule: variables and parameters are typed (91% / 96% measured) but return types are only 36% typed, and one rule covers all three. The typing convention is recorded at the top of this file and in docs/gdscript_style.md for reviewers and AI contributors.
 "quality/empty-function" = "off"                 # HOUSE PATTERN: base-class lifecycle hooks (load_triggers(), tower_init(), on_create()) are intentionally empty pass bodies — subclasses override the ones they need. Flagging them would flag the Template Method pattern itself.
-"quality/no-debug-print" = "off"                 # print() is the logging idiom of src/tests/ and the dev tools, behind project dev flags. If a real logger is adopted, revisit this as "warn".
+"quality/no-debug-print" = "off"                 # print() is the logging idiom of the dev tools, behind project dev flags. If a real logger is adopted, revisit this as "warn".

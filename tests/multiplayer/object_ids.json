@@ -1,0 +1,11 @@
+{
+  "source": "src/singletons/uid_max_tracker.gd",
+  "driver": "tests/drivers/object_ids.gd",
+  "steps": [
+    {"kind": "UNIT", "expect": {"id": 1, "next_id": 2}},
+    {"kind": "ITEM", "expect": {"id": 1}},
+    {"kind": "UNIT", "expect": {"id": 2}},
+    {"kind": "UNIT", "reset": true, "expect": {"id": 1}},
+    {"kind": "ITEM", "expect": {"id": 1}}
+  ]
+}
