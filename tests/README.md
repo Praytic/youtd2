@@ -43,6 +43,13 @@ It skips the editor import and the full game's autoloads. Load dependencies by p
 in `tests/project.godot`. Keep asset-dependent scenes in the full-game playtest.
 Use lowercase letters, digits, `_` and `-` for scenario names. Only run changes you trust locally.
 
+## Web startup regression
+
+Run `python3 tests/web/test_web_startup.py` with Python 3.10 or later and Node.js 18 or later on your path.
+This standalone test executes the startup script in `build/web/full-size.html` against a mock browser DOM and engine.
+It tests startup, retry and error handling without a Godot export or a real browser.
+The gameplay scenario runner does not run this test. The private harness must invoke it separately to include it in CI.
+
 ## Diagnose a check
 
 Open **Verification** on the PR. A scenario annotation names the first failing step, the field, expected and observed values, and the single-case command.
