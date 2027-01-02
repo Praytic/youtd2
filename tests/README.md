@@ -48,7 +48,7 @@ Use lowercase letters, digits, `_` and `-` for scenario names. Only run changes 
 Run `python3 tests/web/test_web_startup.py` with Python 3.10 or later and Node.js 18 or later on your path.
 This standalone test executes the startup script in `build/web/full-size.html` against a mock browser DOM and engine.
 It tests startup, retry and error handling without a Godot export or a real browser.
-The gameplay scenario runner does not run this test. The private harness must invoke it separately to include it in CI.
+The gameplay scenario runner does not run this test. CI needs a separate step to run it.
 
 ## Diagnose a check
 
