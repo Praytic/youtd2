@@ -1,0 +1,10 @@
+{
+  "source": "src/game_scene/manual_timer.gd",
+  "driver": "tests/drivers/manual_timer.gd",
+  "given": {"duration": 0.3, "one_shot": false},
+  "steps": [
+    {"delta": 0.1, "expect": {"timeouts": 0}},
+    {"delta": 0.2, "expect": {"remaining": 0.3, "timeouts": 1, "stopped": false}},
+    {"delta": 0.3, "expect": {"remaining": 0.3, "timeouts": 2, "stopped": false}}
+  ]
+}

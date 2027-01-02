@@ -1,0 +1,8 @@
+config_version=5
+
+[application]
+config/name="YouTD2 gameplay tests"
+run/main_scene="res://tests/runner.tscn"
+
+[autoload]
+UidMaxTracker="*res://src/singletons/uid_max_tracker.gd"

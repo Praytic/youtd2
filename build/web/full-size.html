@@ -172,7 +172,6 @@
 <script src="index.js"></script>
 <script>
 	const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":49994672,"index.wasm":1642372},"focusCanvas":true,"gdextensionLibs":[]};
-	const engine = new Engine(GODOT_CONFIG);
 
 	(function () {
 		const INDETERMINATE_STATUS_STEP_MS = 100;
@@ -241,21 +240,56 @@
 			});
 		}
 
-		function displayFailureNotice(err) {
-			const msg = err.message || err;
-			console.error(msg);
-			setStatusNotice(msg);
+		function displayFailureNotice(message) {
+			console.error(message);
+			setStatusNotice(message);
 			setStatusMode('notice');
 			initializing = false;
 		}
 
-		const missing = Engine.getMissingFeatures();
-		if (missing.length !== 0) {
-			const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
-			displayFailureNotice(missingMsg + missing.join('\n'));
-		} else {
+		function reportStartupFailure(err) {
+			const detail = err?.message || err;
+			const message = detail == null ? 'The game failed to start. Please reload the page.' : String(detail);
+			displayFailureNotice(message);
+			// Handled startup failures remain visible in Sentry when the SDK is available.
+			if (window.Sentry && typeof window.Sentry.captureException === 'function') {
+				try {
+					window.Sentry.captureException(err instanceof Error ? err : new Error(message));
+				} catch (reportingError) {
+					console.error('Failed to report startup failure', reportingError);
+				}
+			}
+		}
+
+		function loadEngine() {
+			if (typeof Engine === 'function') {
+				return Promise.resolve();
+			}
+
+			// The original script failed to expose Engine. Retry that asset once,
+			// then show a recoverable loading error instead of throwing a ReferenceError.
+			return new Promise((resolve, reject) => {
+				const script = document.createElement('script');
+				script.src = 'index.js';
+				const failed = () => reject(new Error('The game engine failed to load. Check your connection and reload the page.'));
+				script.onload = () => typeof Engine === 'function' ? resolve() : failed();
+				script.onerror = failed;
+				document.head.appendChild(script);
+			});
+		}
+
+		async function startGame() {
 			setStatusMode('indeterminate');
-			engine.startGame({
+			await loadEngine();
+			const missing = Engine.getMissingFeatures();
+			if (missing.length !== 0) {
+				const missingMsg = 'Error\nThe following features required to run Godot projects on the Web are missing:\n';
+				displayFailureNotice(missingMsg + missing.join('\n'));
+				return;
+			}
+
+			const engine = new Engine(GODOT_CONFIG);
+			await engine.startGame({
 				'onProgress': function (current, total) {
 					if (total > 0) {
 						statusProgressInner.style.width = `${(current / total) * 100}%`;
@@ -270,11 +304,12 @@
 						setStatusMode('indeterminate');
 					}
 				},
-			}).then(() => {
-				setStatusMode('hidden');
-				initializing = false;
-			}, displayFailureNotice);
+			});
+			setStatusMode('hidden');
+			initializing = false;
 		}
+
+		startGame().catch(reportStartupFailure);
 	}());
 </script>
 </body>

@@ -24,14 +24,6 @@ func dev_controls_enabled() -> bool:
 	return ProjectSettings.get_setting("application/config/dev_controls") as bool
 
 
-# A list of items which will be added to stash when game the
-# starts. Leave as empty "[]" to not add any items.
-func test_item_list() -> Array:
-	return ProjectSettings.get_setting("application/config/test_item_list") as Array
-
-
-# Load all tower scenes on startup. Otherwise tower scenes
-# will be loaded when needed.
 func preload_all_towers_on_startup() -> bool:
 	return ProjectSettings.get_setting("application/config/preload_all_towers_on_startup") as bool
 
@@ -112,38 +104,6 @@ func allow_transform_in_build_mode() -> bool:
 
 func load_only_orc_scenes() -> bool:
 	return ProjectSettings.get_setting("application/config/load_only_orc_scenes") as bool
-
-
-func run_test_towers_tool() -> bool:
-	return ProjectSettings.get_setting("application/config/run_test_towers_tool") as bool
-
-
-func run_auto_playtest_bot() -> bool:
-	return ProjectSettings.get_setting("application/config/run_auto_playtest_bot") as bool
-
-
-func run_test_items_tool() -> bool:
-	return ProjectSettings.get_setting("application/config/run_test_items_tool") as bool
-
-
-func run_test_horadric_tool() -> bool:
-	return ProjectSettings.get_setting("application/config/run_test_horadric_tool") as bool
-
-
-func run_test_game_over() -> bool:
-	return ProjectSettings.get_setting("application/config/run_test_game_over") as bool
-
-
-func run_test_tower_sprite_size() -> bool:
-	return ProjectSettings.get_setting("application/config/run_test_tower_sprite_size") as bool
-
-
-func run_test_item_drop_chances() -> bool:
-	return ProjectSettings.get_setting("application/config/run_test_item_drop_chances") as bool
-
-
-func run_test_item_stash_scroll() -> bool:
-	return ProjectSettings.get_setting("application/config/run_test_item_stash_scroll") as bool
 
 
 func unlimited_portal_lives() -> bool:

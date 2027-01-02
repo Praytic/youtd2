@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 env:
-  HARNESS_REVISION: 80902bc7d7cf6a4b1606bc3f56fbd3a262759adc
+  HARNESS_REVISION: c7ae01940e0b44a318501dd3d86c6763ec13e105
 
 concurrency:
   group: youtd2-${{ github.event.workflow_run.head_sha || 'nightly' }}
@@ -63,6 +63,24 @@ jobs:
           revision: ${{ github.event.workflow_run.head_sha }}
           pull: ${{ needs.request.outputs.pull }}
 
+  gameplay:
+    needs: request
+    runs-on: ubuntu-latest
+    environment:
+      name: harness-read
+      deployment: false
+    timeout-minutes: 15
+    outputs:
+      diagnostics: ${{ steps.test.outputs.diagnostics }}
+    steps:
+      - *harness
+      - id: test
+        uses: ./harness/actions/check
+        with:
+          suite: gameplay
+          revision: ${{ github.event.workflow_run.head_sha }}
+          pull: ${{ needs.request.outputs.pull }}
+
   docs:
     needs: request
     runs-on: ubuntu-latest
@@ -70,9 +88,12 @@ jobs:
       name: harness-read
       deployment: false
     timeout-minutes: 10
+    outputs:
+      diagnostics: ${{ steps.test.outputs.diagnostics }}
     steps:
       - *harness
-      - uses: ./harness/actions/check
+      - id: test
+        uses: ./harness/actions/check
         with:
           suite: vale
           revision: ${{ github.event.workflow_run.head_sha }}
@@ -80,7 +101,7 @@ jobs:
 
   report:
     if: always() && needs.request.result == 'success'
-    needs: [request, checks, docs]
+    needs: [request, checks, gameplay, docs]
     runs-on: ubuntu-latest
     environment:
       name: harness-read
@@ -88,6 +109,7 @@ jobs:
     permissions:
       contents: read
       checks: write
+      actions: read
     steps:
       - *harness
       - uses: ./harness/actions/pr
@@ -95,5 +117,7 @@ jobs:
           phase: finish
           verification_id: ${{ needs.request.outputs.verification_id }}
           vale_id: ${{ needs.request.outputs.vale_id }}
-          verification: ${{ needs.checks.result }}
+          verification: ${{ needs.gameplay.result == 'success' && needs.checks.result || 'failure' }}
           vale: ${{ needs.docs.result }}
+          gameplay_diagnostics: ${{ needs.gameplay.outputs.diagnostics }}
+          vale_diagnostics: ${{ needs.docs.outputs.diagnostics }}
